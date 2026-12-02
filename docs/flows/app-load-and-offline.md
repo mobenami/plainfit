@@ -17,6 +17,7 @@ The user opens the app, it caches itself, and from then on it loads without a ne
 - `vite.config.ts`: `VitePWA` config (manifest, `registerType: 'autoUpdate'`, `pwaAssets` icon generation, Workbox `navigateFallback` and `globPatterns`).
 - `public/favicon.svg`: source image for every icon.
 - `public/_headers`: Cloudflare cache rules (no-cache on `sw.js`, `registerSW.js` and the manifest; immutable `/assets/*`).
+- `wrangler.jsonc`: serves `dist/` as Cloudflare Workers static assets; `not_found_handling: single-page-application` returns `index.html` for unknown paths, so a deep link works on the first (online) visit before the service worker is installed.
 - `src/main.tsx`, `src/app/App.tsx`, `src/app/router.tsx`, `src/screens/HomeScreen.tsx`.
 - Tests: `src/screens/HomeScreen.test.tsx`, `e2e/smoke.spec.ts` (home loads, manifest valid with a 512 icon, loads offline after the first visit).
 
