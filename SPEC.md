@@ -1,0 +1,66 @@
+# Home Fitness PWA — Spec
+
+## Goal
+A simple bodyweight workout app for training at home. It picks the right exercise variant and rep target for each user, and progresses them automatically based on what they actually did last time.
+
+## Platform & stack
+- **PWA** (installable, works offline). One codebase for Android, iOS and desktop.
+- **Frontend:** Vite + React + TypeScript, `vite-plugin-pwa` (manifest + service worker), Dexie (IndexedDB) for local data.
+- **Backend:** Supabase: Postgres, Auth (Google + email magic link), Row Level Security. No custom server in v1.
+- **Hosting:** Cloudflare Pages, auto-deploy from GitHub `main`, preview deploys per branch.
+- Mobile-first UI. Large tap targets, usable mid-workout.
+
+## Core principles
+1. **Local-first.** The app works fully without an account. Workouts are saved to IndexedDB.
+2. **Optional account = sync.** On sign-in, local history uploads to Supabase. After that, the server is the source of truth and IndexedDB is a cache (iOS may evict PWA storage).
+3. **Store raw results, compute targets.** Never store "next target" as truth. Derive it from the history of completed sets.
+4. **Slots point at progression chains, not fixed exercises.** The user's current level in a chain decides the variant.
+
+## Data
+- **Catalog & programs:** `fitness_seed.sql` (tables `exercises`, `programs`, `program_days`, `program_slots`, `placement_rules`). Read-only for clients.
+- **User data (to add, all with RLS `user_id = auth.uid()`):**
+  - `user_programs`: user_id, program_slug, started_at, next_day_code
+  - `user_chain_levels`: user_id, chain, level, updated_at
+  - `workout_sessions`: id, user_id, program_slug, day_code, started_at, completed_at
+  - `sets`: id, session_id, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
+  - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at
+- Use client-generated UUIDs so offline-created rows sync without conflicts.
+
+## User flow
+1. **Onboarding:** short health check (PAR-Q style; any "yes" → recommend seeing a doctor first, allow to continue), then the placement test (max push-ups, squats in 60 s, plank hold).
+2. **Program assignment** (rules in seed header):
+   - beginner if push < 6 OR squats < 20 OR plank < 30
+   - advanced if push ≥ 25 AND squats ≥ 45 AND plank ≥ 90
+   - otherwise intermediate
+
+   Starting levels come from `placement_rules`, else the slot's `default_level`.
+3. **Home:** next workout (Day A/B alternating), streak, last session summary.
+4. **Workout player:** one exercise at a time. Shows variant, cues and target; the user logs the result per set. Rest timer between sets (`rest_sec`) with sound + vibration (where supported). Rating per exercise. Keep the screen awake (Wake Lock API). "Too hard / pain" button drops to the previous level.
+5. **History:** past sessions, per-exercise progress chart.
+
+## Progression logic (pure TS module, unit-tested)
+- **Initial target:** ~65% of placement max, clamped to [target_min, target_max].
+- **After each exercise (double progression):**
+  - all sets ≥ target_max → level up the chain (if a next level exists, else +1 set up to 5), reset target to target_min
+  - all sets hit target → target +1 (+2 if rated "easy")
+  - missed by 1–2 → keep target (also keep if rated "hard")
+  - missed by more → target −2 (not below target_min; if already at min, level down)
+- Per-side exercises: target is per side.
+- Back after 7+ days off → targets at 85%.
+- Every 5th week → deload (sets −1). Prompt a placement retest every 5 weeks.
+
+## Milestones
+1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare Pages.
+2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test.
+3. Workout player + rest timer + local logging (Dexie).
+4. Progression module with unit tests (Vitest); home + history screens.
+5. Supabase auth, user tables with RLS, sync (upload local on first login, then two-way).
+6. Polish: install prompt / iOS install instructions, offline QA, Lighthouse PWA audit.
+
+## Non-goals (v1)
+Push notifications, HealthKit/Google Fit, native app stores, social features, payments, custom programs.
+
+## Quality bar
+- TypeScript strict. Progression logic fully unit-tested.
+- Works offline after the first load. Lighthouse PWA checks pass.
+- RLS enabled on every user table, verified by a test that user A can't read user B.

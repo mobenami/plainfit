@@ -1,0 +1,13 @@
+# Cloudflare Pages headers.
+# The service worker and manifest must never be served stale, or users get stuck on an old version.
+/sw.js
+  Cache-Control: no-cache
+/registerSW.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Content-Type: application/manifest+json
+
+# Hashed build assets can be cached forever.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
