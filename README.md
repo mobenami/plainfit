@@ -23,13 +23,15 @@ git config core.hooksPath .githooks   # once per clone: post-commit docs hook
 | `npm run test:e2e` | Playwright against the production build |
 | `npm run db:start` | Local Supabase (needs Docker) |
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare Workers, static assets)
 
-Connect the GitHub repo in Cloudflare Pages with:
+The site is a Cloudflare Worker with static assets and no Worker code, configured in `wrangler.jsonc`. Cloudflare Workers Builds is connected to the GitHub repo:
 
-- Framework preset: Vite (or None)
 - Build command: `npm run build`
-- Build output directory: `dist`
+- Deploy command (production, `main`): `npx wrangler deploy`
+- Non-production branches: `npx wrangler preview` (needs the `previews` block in `wrangler.jsonc`)
 - Node version: read from `.node-version`
 
-`main` deploys to production; every other branch gets a preview URL. `public/_headers` stops the service worker and manifest from being cached. With no `404.html`, Pages serves `index.html` for unknown paths, so client-side routes work.
+The Worker `name` in `wrangler.jsonc` must match the project name in the Cloudflare dashboard. `not_found_handling: single-page-application` serves `index.html` for unknown paths, so client-side routes work. `public/_headers` stops the service worker and manifest from being cached.
+
+Check locally without deploying: `npm run build && npx wrangler deploy --dry-run`.

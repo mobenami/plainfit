@@ -1,4 +1,4 @@
-# Cloudflare Pages headers.
+# Cloudflare static-assets headers.
 # The service worker and manifest must never be served stale, or users get stuck on an old version.
 /sw.js
   Cache-Control: no-cache

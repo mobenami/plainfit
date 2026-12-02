@@ -7,7 +7,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - **PWA** (installable, works offline). One codebase for Android, iOS and desktop.
 - **Frontend:** Vite + React + TypeScript, `vite-plugin-pwa` (manifest + service worker), Dexie (IndexedDB) for local data.
 - **Backend:** Supabase: Postgres, Auth (Google + email magic link), Row Level Security. No custom server in v1.
-- **Hosting:** Cloudflare Pages, auto-deploy from GitHub `main`, preview deploys per branch.
+- **Hosting:** Cloudflare Workers (static assets), auto-deploy from GitHub `main`, preview deploys per branch.
 - Mobile-first UI. Large tap targets, usable mid-workout.
 
 ## Core principles
@@ -54,7 +54,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - Every 5th week → deload (sets −1). Prompt a placement retest every 5 weeks.
 
 ## Milestones
-1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare Pages.
+1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare.
 2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test.
 3. Workout player + rest timer + local logging (Dexie).
 4. Progression module with unit tests (Vitest); home + history screens.
