@@ -19,10 +19,11 @@
 --   advanced      : push_ups >= 25 AND squats_60s >= 45 AND plank_sec >= 90
 --   intermediate  : everything else
 --
--- Starting rep target: ~60-70% of the placement max, clamped into the
--- slot's [target_min, target_max]. Progression: double progression
--- (+1 rep per set until all sets hit target_max, then level up and reset
--- to target_min). For per_side exercises, targets are per side.
+-- Every exercise in a chain uses the same measure (reps or seconds), so a
+-- slot's [target_min, target_max] stays valid after a level change.
+--
+-- Targets and progression rules (initial target, double progression, level
+-- per chain, target per slot): see SPEC.md, "Progression logic".
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -65,7 +66,7 @@ insert into exercises (slug, name, chain, level, category, measure, per_side, cu
 ('plank_shoulder_tap', 'Plank with Shoulder Taps', 'plank', 3, 'core', 'seconds', false, 'High plank, tap opposite shoulder, keep hips still.'),
 ('long_lever_plank',   'Long-lever Plank',         'plank', 4, 'core', 'seconds', false, 'Elbows further forward than shoulders. Harder than it looks.'),
 -- Core: front (flexion / hollow)
-('dead_bug',         'Dead Bug',         'core_front', 1, 'core', 'reps',    true,  'Lower back pressed to floor, extend opposite arm and leg slowly.'),
+('dead_bug',         'Dead Bug',         'core_front', 1, 'core', 'seconds', false, 'Lower back pressed to floor. Extend opposite arm and leg slowly, alternating sides for the whole time.'),
 ('tuck_hollow_hold', 'Tuck Hollow Hold', 'core_front', 2, 'core', 'seconds', false, 'Lower back down, knees tucked, shoulders off the floor.'),
 ('hollow_hold',      'Hollow Hold',      'core_front', 3, 'core', 'seconds', false, 'Arms overhead, legs straight and low, lower back glued down.'),
 -- Core: side
@@ -103,7 +104,7 @@ insert into program_slots
 ('beginner_3x', 'B', 2, 'push',       2, 2,  6, 10, 60, false),
 ('beginner_3x', 'B', 3, 'calves',     1, 2, 12, 20, 45, false),
 ('beginner_3x', 'B', 4, 'pull',       1, 2,  8, 12, 60, false),
-('beginner_3x', 'B', 5, 'core_front', 1, 2,  6, 10, 45, false),
+('beginner_3x', 'B', 5, 'core_front', 1, 2, 20, 30, 45, false),
 ('beginner_3x', 'B', 6, 'side_plank', 1, 2, 15, 25, 45, false),
 
 -- Intermediate A

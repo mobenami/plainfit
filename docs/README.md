@@ -1,6 +1,6 @@
 # Docs
 
-- [architecture.md](architecture.md): repo layout, stack, users and access, data model (catalog and planned user data), local-first data flow, domain logic, PWA and offline, deployment, open questions.
+- [architecture.md](architecture.md): repo layout, stack, users and access, data model (catalog and planned user data), local-first data flow, domain logic, PWA and offline, deployment, known limitations.
 - [design-brief.md](design-brief.md): UI direction: principles, layout, components, copy tone, states. Human-owned; the docs hook never edits it.
 - [flows/app-load-and-offline.md](flows/app-load-and-offline.md): the app loads, caches itself, works offline, and can be installed.
 

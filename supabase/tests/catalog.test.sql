@@ -1,7 +1,7 @@
 -- Catalog tables: seeded, readable by every client, writable by none.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(21);
 
 -- Seed loaded
 select is((select count(*)::int from exercises),       37, 'seed: 37 exercises');
@@ -9,6 +9,15 @@ select is((select count(*)::int from programs),         3, 'seed: 3 programs');
 select is((select count(*)::int from program_days),     6, 'seed: 6 program days');
 select is((select count(*)::int from program_slots),   38, 'seed: 38 program slots');
 select is((select count(*)::int from placement_rules), 14, 'seed: 14 placement rules');
+
+-- Data rules the progression logic relies on
+select is_empty(
+  $$ select chain from exercises group by chain having count(distinct measure) > 1 $$,
+  'every chain uses a single measure (reps or seconds)');
+select is_empty(
+  $$ select program_slug, day_code, chain from program_slots
+     group by program_slug, day_code, chain having count(*) > 1 $$,
+  'a chain appears at most once per program day');
 
 -- RLS enabled on every catalog table
 select ok(

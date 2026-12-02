@@ -60,6 +60,8 @@ Read-only reference data. Schema in `supabase/migrations/*_catalog.sql`, data in
 
 Chains: `push` (7 levels), `shoulder` (2), `squat` (5), `hinge` (3), `calves` (2), `pull` (5), `plank` (4), `core_front` (3), `side_plank` (2), and the finisher chains `jacks`, `climbers`, `burpee`. Only `push`, `squat` and `plank` have placement rules; the other chains start at the slot's `default_level`.
 
+Two data rules the progression logic relies on, both checked by `supabase/tests/catalog.test.sql`: every exercise in a chain has the same `measure`, so a slot's range stays valid after a level change; and a chain appears at most once per program day.
+
 RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`; no client can write. `supabase/tests/catalog.test.sql` verifies this.
 
 ### User data (planned)
@@ -71,9 +73,9 @@ Same shape in Dexie (M3) and Supabase (M5). In Supabase every table has RLS on `
 | `user_programs` | The user's assigned program | `user_id`, `program_slug`, `started_at`, `next_day_code` |
 | `user_chain_levels` | Current level per chain | `user_id`, `chain`, `level`, `updated_at` |
 | `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `started_at`, `completed_at` |
-| `sets` | One logged set: the raw result | `id`, `session_id`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
+| `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
 
-Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`.
+Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`.
 
 ## Local-first data flow (planned)
 ```
@@ -89,6 +91,8 @@ src/domain (pure) <── called by repositories and screens with plain data
 ## Domain logic (planned, M2 and M4)
 Pure TypeScript in `src/domain/`, with time passed in as a parameter. Covers: program assignment from placement results, starting level per chain, initial target (~65% of the placement max clamped to the slot range), double progression after each exercise, level up and down, 7+ days off (targets at 85%), deload every 5th week, and the retest prompt. Exact rules: `SPEC.md`.
 
+Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
+
 ## PWA and offline (built)
 - `vite-plugin-pwa` generates `manifest.webmanifest`, `sw.js` and icons (64, 192, 512, maskable 512, apple-touch 180, favicon.ico) from `public/favicon.svg` at build time.
 - Service worker: `registerType: 'autoUpdate'` (a new version activates on the next load, with no prompt). It precaches the app shell and assets, and every navigation falls back to `index.html` offline.
@@ -103,11 +107,7 @@ Pure TypeScript in `src/domain/`, with time passed in as a parameter. Covers: pr
 ## Deployment (built)
 Cloudflare Pages builds every push with `npm run build` and serves `dist/`. `main` goes to production; other branches get preview URLs. `public/_headers` sets `no-cache` on `sw.js`, `registerSW.js` and the manifest, and immutable caching on `/assets/*`. There is no `404.html`, so Pages serves `index.html` for unknown paths and client routes work. A hosted Supabase project is not set up yet (M5).
 
-## Known limitations and open questions
-- **Measure changes within a chain.** `core_front` level 1 (`dead_bug`) is counted in reps per side, but levels 2–3 are held for seconds. A slot's `target_min`/`target_max` has a single unit (the beginner B `core_front` slot is 6–10, meant as reps), so after a level up the range no longer fits. The progression spec must define what happens when the measure changes.
-- **Target scope.** The same chain appears on Day A and Day B with different set counts and ranges (for example advanced `push`: A is 4×6–12, B is 3×8–15). It is undecided whether a target is tracked per slot or per chain.
-- **Finishers.** It is unspecified whether `is_finisher` slots follow double progression like the rest.
-- **Initial target.** The seed header says "~60–70% of the placement max"; `SPEC.md` says ~65%. Follow `SPEC.md`.
+## Known limitations
 - **No user data yet.** Nothing is stored; the home screen is a placeholder.
 
 ## Flow docs
