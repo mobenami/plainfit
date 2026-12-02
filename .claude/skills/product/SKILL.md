@@ -12,7 +12,7 @@ Input: a feature request from the user. Output: one spec file at
 
 1. **Read the ground truth.** `CLAUDE.md`, `SPEC.md` (the product overview: principles, progression rules, non-goals), `docs/README.md`, the relevant `docs/flows/*.md`, and `docs/design-brief.md`.
    <!-- Why: the flows describe current behavior and the brief sets copy and states. A spec written without them contradicts the app or invents UI. -->
-2. **Check the real code** (the router, whose location `CLAUDE.md` names; screens; components) wherever the spec will name a route, label, heading or message. Check the catalog seed (`fitness_seed.sql`, or the catalog JSON generated from it; `CLAUDE.md` names their location) wherever the spec names an exercise, program, day, slot or placement rule.
+2. **Check the real code** (the router, whose location `CLAUDE.md` names; screens; components) wherever the spec will name a route, label, heading or message. Check the catalog (`supabase/seed.sql`, or the catalog JSON generated from it) wherever the spec names an exercise, program, day, slot or placement rule.
    If a screen does not exist yet, say so in the spec: its labels are new and come from the user or the design brief, not the code.
    <!-- Why: docs drift. The UI contract is what E2E tests will assert, so a label copied from a doc instead of the code produces tests that fail for the wrong reason. -->
 3. **Ask before guessing.** If the request is ambiguous, or a needed fact is not in the docs or code, ask the user. Batch the questions into one message. Do not write the spec until the blocking ones are answered.
