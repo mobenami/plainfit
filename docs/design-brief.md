@@ -62,9 +62,9 @@ Expected later:
 ## Decisions
 
 ### Brand
-- **Accent:** the green in `tokens.css` (`--color-accent`) on the dark slate background. It reads well in dim rooms and means "go / progress". Use red (`--color-danger`) only for pain, stop and delete.
+- **Accent:** the green in `tokens.css` (`--color-accent`) on the dark slate background. It reads well in dim rooms and means "go / progress". Inside the app, use red (`--color-danger`) only for pain, stop and delete. The icon's orange-to-pink gradient is for the icon only; it doesn't become a UI color.
 - **Wordmark:** "PlainFit" in the system font, bold. No custom logo font, which keeps the "plain" in the name and loads instantly offline.
-- **Icon:** the green "P" on a dark rounded square (`public/favicon.svg`) is the v1 icon. It stays legible at 48 px and as a maskable icon. Replace it only with a real brand mark, never with stock fitness clip-art.
+- **Icon:** a white house roof over a figure doing a jumping jack, on a rounded square with an orange-to-pink gradient (`public/favicon.svg`), is the v1 icon. Keep it legible at 48 px and as a maskable icon. The manifest's theme and background color stay the dark slate (`#0f172a`), matching the app, not the icon.
 
 ### Theme
 - **Dark theme only** in v1. No light theme and no theme toggle. `color-scheme: dark` is set in `global.css`.
