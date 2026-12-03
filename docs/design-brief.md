@@ -1,0 +1,78 @@
+# Design Brief
+
+UI direction for PlainFit. Read this before building or changing any screen.
+
+> Written from `SPEC.md` before any real screens exist; the decisions at the bottom are confirmed. You own this file: edit it to match the look you want. The docs hook never changes it.
+
+**Source of truth for values is the code.** Colors, spacing, type sizes, radii and the minimum tap size live in `src/styles/tokens.css` and reach components through CSS Modules (`var(--color-accent)`, `var(--space-4)`). This document contains no values. If a token you need is missing, add it to `tokens.css` first.
+
+## Principles
+
+1. **Usable mid-workout.** The user is sweaty, out of breath, maybe holding a plank, with the phone on the floor a metre away. Big text for the one number that matters (target, rest countdown), big tap targets, one obvious next action. No precise taps, no typing during a set.
+2. **One thing at a time.** The workout player shows one exercise and one set. Secondary information (cues, the rest of the workout) is a tap away, not on screen.
+3. **Calm and plain.** Dark theme only, one accent color. The accent marks the primary action and progress, not decoration.
+4. **Honest progress.** Show real numbers from history (reps, seconds, levels, streak). No fake celebration; a level-up is worth one clear, short moment.
+5. **Safe by default.** Health-check and "Too hard / pain" paths are always visible and never shamed. Stopping is a normal action.
+6. **Offline is normal.** Never block on the network. Sync status is quiet and never interrupts a workout.
+7. **Accessible.** Every control has a visible focus ring and an accessible name. Timers don't rely on sound alone (sound plus vibration plus visual). Respect `prefers-reduced-motion`.
+
+## Layout patterns
+
+- **Phone first, portrait.** Single column, padding from tokens, safe-area insets respected (already in `global.css`).
+- **Thumb zone.** The primary action sits at the bottom of the screen, full width. Navigation and destructive actions sit away from it.
+- **Screen header.** One `h1` per screen. Back navigation is a top-left control with an accessible name.
+- **Workout player.** From top to bottom: progress (exercise x of y, set x of y), exercise name and level, the target as the largest text on screen, cues collapsed, result input, primary "Log set" action. Rest is a full-screen countdown with skip and +15 s.
+- **Lists** (history, program days): stacked cards with consistent gaps.
+- **Larger screens.** Center a width-capped column. No separate desktop layout in v1.
+
+## Components
+
+Not built yet. When the first ones land, document each here: purpose, variants, when to use it, accessibility notes. Expected early components:
+- **Button**: primary (one per screen, full width at the bottom), secondary, danger. Async actions show a busy state and can't be double-tapped.
+- **Stepper** for logging a result: large − and + buttons around the number, prefilled with the target, so a typical set is logged with a single tap.
+- **Rating** (easy / good / hard): a three-option toggle group (`aria-pressed`).
+- **Timer** for rest and timed holds: a large countdown that keeps the screen awake. At the end: one short tone, vibration where supported, and a visual change (see Decisions).
+- **ConfirmDialog** for quitting a workout or deleting data. Focus starts on the safe option.
+
+## Tone of UI copy
+
+- Short, plain, encouraging without hype. Sentence case everywhere ("Start workout", "Log set").
+- Buttons are verbs.
+- Numbers carry their unit ("12 reps", "30 s", "12 reps each side").
+- Health and pain copy is direct and caring, never playful.
+- Errors say what happened and what to do, with no technical detail. While offline, say that progress is saved on this device.
+- Empty states: one sentence plus the action that fixes it ("No workouts yet. Start your first one.").
+
+## States
+
+| State | Pattern |
+|---|---|
+| **Loading** | Data is local, so loads should be instant. If something takes time, show a skeleton shaped like the content, never a full-screen spinner. |
+| **Empty** | One sentence plus the primary action. |
+| **Error** | Message near what failed, `role="alert"`, keep the user's input, offer a retry. |
+| **Offline** | Everything works. At most a small, quiet indicator outside the workout player. |
+| **Syncing** (M5) | Quiet and non-blocking. Surface a sync failure only if it persists. |
+| **Disabled** | Prefer explaining why over a silent disabled control. |
+
+## Decisions
+
+### Brand
+- **Accent:** the green in `tokens.css` (`--color-accent`) on the dark slate background. It reads well in dim rooms and means "go / progress". Use red (`--color-danger`) only for pain, stop and delete.
+- **Wordmark:** "PlainFit" in the system font, bold. No custom logo font, which keeps the "plain" in the name and loads instantly offline.
+- **Icon:** the green "P" on a dark rounded square (`public/favicon.svg`) is the v1 icon. It stays legible at 48 px and as a maskable icon. Replace it only with a real brand mark, never with stock fitness clip-art.
+
+### Theme
+- **Dark theme only** in v1. No light theme and no theme toggle. `color-scheme: dark` is set in `global.css`.
+
+### Rest timer sound
+- **One short tone when rest ends.** No countdown beeps and no music.
+- Generated with the Web Audio API, not an audio file, so it works offline and has no licensing.
+- Always paired with vibration (where supported) and a visual change (the screen switches to the next set), so muted phones and iOS (no vibration API) still get a cue.
+- iOS only plays audio after a user gesture: unlock audio on the "Start workout" tap.
+- A sound on/off setting, on by default.
+
+### Level-up
+- **Shown in the end-of-workout summary, not mid-workout.** The new level applies from the next session, so there is no reason to interrupt a set.
+- One card per change, in accent color: "Level up: Knee Push-up → Push-up", with the new variant's first cue. A short vibration, no confetti or animation.
+- A level-down (from progression or "Too hard / pain") shows in the same summary in neutral color and wording ("Next time: Incline Push-up"), never as failure.
+- On the home screen, the next workout marks the new variant once with a small "New" tag.

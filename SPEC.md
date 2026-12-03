@@ -7,7 +7,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - **PWA** (installable, works offline). One codebase for Android, iOS and desktop.
 - **Frontend:** Vite + React + TypeScript, `vite-plugin-pwa` (manifest + service worker), Dexie (IndexedDB) for local data.
 - **Backend:** Supabase: Postgres, Auth (Google + email magic link), Row Level Security. No custom server in v1.
-- **Hosting:** Cloudflare Pages, auto-deploy from GitHub `main`, preview deploys per branch.
+- **Hosting:** Cloudflare Workers (static assets), auto-deploy from GitHub `main`, preview deploys per branch.
 - Mobile-first UI. Large tap targets, usable mid-workout.
 
 ## Core principles
@@ -22,7 +22,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
   - `user_programs`: user_id, program_slug, started_at, next_day_code
   - `user_chain_levels`: user_id, chain, level, updated_at
   - `workout_sessions`: id, user_id, program_slug, day_code, started_at, completed_at
-  - `sets`: id, session_id, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
+  - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
   - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
 
@@ -39,18 +39,22 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 5. **History:** past sessions, per-exercise progress chart.
 
 ## Progression logic (pure TS module, unit-tested)
-- **Initial target:** ~65% of placement max, clamped to [target_min, target_max].
+- **Level per chain, target per slot.** The user has one level per chain, shared by every slot that uses that chain (a level change on Day A also applies on Day B). Each slot has its own target, computed from that slot's own history (same program, day and position) and kept within that slot's [target_min, target_max].
+- **Initial target:** ~65% of placement max, clamped to [target_min, target_max]. Chains without a placement test start at target_min.
+- **Variant change:** when the chain's level changes (up, down, or "Too hard / pain"), every slot on that chain restarts at its target_min.
 - **After each exercise (double progression):**
   - all sets ≥ target_max → level up the chain (if a next level exists, else +1 set up to 5), reset target to target_min
   - all sets hit target → target +1 (+2 if rated "easy")
   - missed by 1–2 → keep target (also keep if rated "hard")
   - missed by more → target −2 (not below target_min; if already at min, level down)
 - Per-side exercises: target is per side.
+- Finishers (`is_finisher` slots) follow the same rules as every other slot.
+- Every exercise in a chain has the same measure (reps or seconds); the seed and its tests enforce this.
 - Back after 7+ days off → targets at 85%.
 - Every 5th week → deload (sets −1). Prompt a placement retest every 5 weeks.
 
 ## Milestones
-1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare Pages.
+1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare.
 2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test.
 3. Workout player + rest timer + local logging (Dexie).
 4. Progression module with unit tests (Vitest); home + history screens.

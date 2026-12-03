@@ -1,0 +1,13 @@
+{
+  // Cloudflare Workers static-assets site. The Worker name must match the project in the Cloudflare dashboard.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "plainfit",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths serve index.html so client-side routes work.
+    "not_found_handling": "single-page-application"
+  },
+  // Required by `wrangler preview`, which builds non-production branches. Empty: no bindings to override.
+  "previews": {}
+}

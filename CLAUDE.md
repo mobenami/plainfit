@@ -18,7 +18,7 @@ Read `SPEC.md` for product rules (progression, placement, program assignment, no
 | Backend      | Supabase: Postgres, Auth (Google + email magic link), RLS; no custom server. From milestone 5 |
 | Lint         | oxlint                                                         |
 | Testing      | Vitest + Testing Library (jsdom), Playwright, pgTAP via `supabase test db` |
-| Hosting      | Cloudflare Pages, auto-deploy from `main`, preview per branch  |
+| Hosting      | Cloudflare Workers static assets (`wrangler.jsonc`), auto-deploy from `main`, preview per branch |
 
 <!-- Why: stops Claude from suggesting libraries that don't fit (Tailwind, Redux, an Express server, ESLint). Library versions are newer than most training data: check the installed package's types in node_modules before using an API from memory. -->
 
@@ -40,7 +40,7 @@ Single package at the repo root. Config comes from `.env.local` (copy `.env.exam
 - `src/data/`: Dexie database, repositories, and the catalog JSON generated from the seed (milestone 2).
 - `src/sync/`: Supabase client, auth and sync (milestone 5).
 - `src/styles/`: `tokens.css` and `global.css`.
-- `e2e/`: Playwright tests. `supabase/`: `config.jsonc`, `migrations/`, `seed.sql` (catalog data from `fitness_seed.sql`), `tests/`.
+- `e2e/`: Playwright tests. `supabase/`: `config.jsonc`, `migrations/`, `seed.sql` (catalog data; schema in the `*_catalog.sql` migration), `tests/` (pgTAP).
 <!-- Why: the skills and reviewers check where code goes. Folders marked with a milestone don't exist yet; create them when that work lands, not before. -->
 
 ## Conventions
@@ -95,7 +95,7 @@ Specs, plans and test reports live in `specs/features/`. A post-commit hook (`.g
 - Never commit or push unless explicitly asked. Leave changes uncommitted until then. Review fixes go in their own commit.
 - Never push, force-push, or touch `main`.
 - Don't start a commit subject with `docs:` unless it only changes docs; the docs hook skips those commits.
-<!-- Why: small commits are easy to review and revert; checks catch mistakes early. Every push to main ships to users via Cloudflare Pages. -->
+<!-- Why: small commits are easy to review and revert; checks catch mistakes early. Every push to main ships to users via Cloudflare. -->
 
 ## Testing policy
 - No backfill: don't write tests for existing code just to raise coverage.

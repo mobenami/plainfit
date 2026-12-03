@@ -27,3 +27,6 @@ supabase/.temp
 !.vscode/extensions.json
 .idea
 .DS_Store
+
+# Wrangler local state
+.wrangler/
