@@ -11,6 +11,16 @@ set -u
 # Adjust if claude lives elsewhere on your machine: `command -v claude`.
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
+# Auth for unattended runs: a long-lived token from `claude setup-token`.
+# If CLAUDE_CODE_OAUTH_TOKEN isn't set, read it from the macOS Keychain
+# (service "claude-code-oauth-token"). Otherwise claude uses your normal sign-in.
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && command -v security >/dev/null 2>&1; then
+  if token=$(security find-generic-password -s claude-code-oauth-token -w 2>/dev/null) && [ -n "$token" ]; then
+    export CLAUDE_CODE_OAUTH_TOKEN="$token"
+  fi
+  unset token
+fi
+
 sha="${1:-}"
 [ -n "$sha" ] || { echo "usage: $0 <full-sha>" >&2; exit 2; }
 

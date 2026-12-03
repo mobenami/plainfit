@@ -13,7 +13,12 @@ git config core.hooksPath .githooks     # install (per clone; git does not share
 git config --unset core.hooksPath       # uninstall
 ```
 
-Requires the `claude` CLI on your `PATH`, signed in.
+Requires the `claude` CLI on your `PATH`. For auth, the script uses `CLAUDE_CODE_OAUTH_TOKEN` if it is set. Otherwise, on macOS, it reads the token from the Keychain; failing that, it uses your normal `claude` sign-in, which can expire without warning. To set up the Keychain token once:
+
+```
+claude setup-token     # sign in, copy the printed token
+ security add-generic-password -a "$USER" -s claude-code-oauth-token -w "<token>"   # leading space keeps it out of shell history
+```
 
 Watch it live: `tail -f .git/update-docs.log`
 
