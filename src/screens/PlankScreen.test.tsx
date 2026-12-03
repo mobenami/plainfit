@@ -114,6 +114,17 @@ describe('PlankScreen (spec AC17–AC20, AC25)', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
+  it('saves 0 seconds when "Seconds held" is left empty', async () => {
+    const { user } = await openPlank()
+    await timePlank(user, 40)
+    await user.clear(screen.getByRole('spinbutton', { name: 'Seconds held' }))
+    await user.click(screen.getByRole('button', { name: 'See my program' }))
+    await screen.findByRole('heading', { name: 'Your program' })
+    expect(vi.mocked(saveOnboarding)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ results: { pushUpsMax: 3, squats60s: 25, plankSec: 0 } }),
+    )
+  })
+
   it('goes back to squats', async () => {
     const { user, router } = await openPlank()
     await user.click(screen.getByRole('link', { name: 'Back' }))
