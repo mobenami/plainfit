@@ -11,6 +11,8 @@
   --color-accent: #22c55e;
   --color-danger: #ef4444;
   --color-danger-surface: #450a0a;
+  --color-accent-surface: #14532d; /* level-up cards */
+  --color-backdrop: rgb(15 23 42 / 0.8); /* behind dialogs */
 
   /* Spacing (4px scale) */
   --space-1: 0.25rem;
@@ -36,6 +38,8 @@
   --radius-md: 0.75rem;
   --border-width: 2px;
   --tap-target-min: 3rem; /* 48px: usable mid-workout */
+  --switch-width: 3rem;
+  --switch-thumb: 1.25rem;
 
   /* Layout */
   --content-max-width: 32rem;

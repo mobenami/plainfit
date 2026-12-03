@@ -29,3 +29,10 @@
   color: var(--color-text);
   border: var(--border-width) solid var(--color-surface);
 }
+
+/* Stop and delete only (design brief: red is for pain, stop and delete). */
+.danger {
+  background: var(--color-danger);
+  color: var(--color-text);
+  border: none;
+}

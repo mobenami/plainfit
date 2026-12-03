@@ -29,4 +29,17 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
   })
+
+  it('renders the danger variant and keeps the busy behavior', async () => {
+    const onClick = vi.fn()
+    render(
+      <Button variant="danger" busy onClick={onClick}>
+        End workout
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'End workout' })
+    expect(button.className).toMatch(/danger/)
+    await userEvent.setup().click(button)
+    expect(onClick).not.toHaveBeenCalled()
+  })
 })

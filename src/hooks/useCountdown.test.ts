@@ -103,4 +103,53 @@ describe('useCountdown (spec AC13, AC14, AC18a)', () => {
     expect(result.current.remaining).toBe(0)
     expect(onFinish).toHaveBeenCalledTimes(1)
   })
+
+  it('adds seconds while running (workout spec AC15)', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    advance(50_000)
+    expect(result.current.remaining).toBe(10)
+    act(() => result.current.addSeconds(15))
+    expect(result.current.remaining).toBe(25)
+    advance(20_000)
+    expect(onFinish).not.toHaveBeenCalled()
+    advance(5_000)
+    expect(result.current.status).toBe('finished')
+    expect(onFinish).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts toward the new end while hidden past the old one (workout spec AC16)', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    act(() => result.current.addSeconds(15))
+    vi.setSystemTime(Date.now() + 65_000)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current.status).toBe('running')
+    expect(result.current.remaining).toBe(10)
+    expect(onFinish).not.toHaveBeenCalled()
+  })
+
+  it('ignores added seconds when not running, and a restart drops them', () => {
+    const { result } = setup()
+    act(() => result.current.addSeconds(15))
+    expect(result.current.remaining).toBe(60)
+    act(() => result.current.start())
+    act(() => result.current.addSeconds(15))
+    act(() => result.current.restart())
+    expect(result.current.remaining).toBe(60)
+  })
+
+  it('returns the time run at the moment of stop, between ticks', () => {
+    const { result } = setup()
+    act(() => result.current.start())
+    advance(12_900)
+    vi.setSystemTime(Date.now() + 200)
+    let elapsed = 0
+    act(() => {
+      elapsed = result.current.stop()
+    })
+    expect(elapsed).toBe(13_100)
+  })
 })

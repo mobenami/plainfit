@@ -33,8 +33,6 @@ Each component lives in `src/components/`. Built:
 - **Button**: `primary` (accent fill, full width) and `secondary` (outlined). One primary per screen, in the `Screen` actions. `busy` sets `aria-busy` and ignores taps, so an async action can't be double-submitted. Visible focus ring.
 - **Stepper**: a labelled whole-number input (role `spinbutton`) between large "Decrease" and "Increase" buttons (accessible names; − and + shown). Clamps to `min`/`max` (default 0–999); typed values outside the range are clamped. Focusing the field selects the number, so typing replaces it (no need to delete the 0 first). While editing, the field may be empty, so backspace works; an empty field counts as `min` and shows it again when the field loses focus. One per screen, so the button names stay unambiguous. In the workout player it is prefilled with the target, so a typical set is logged with a single tap.
 - **Timer**: the large readout for countdowns and stopwatches, `role="timer"` with an `aria-label` ("Time left", "Time held"), text "`<n> s`", sized with `--font-size-timer` so it is the largest text on screen. Timing comes from the `useCountdown` and `useStopwatch` hooks (timestamp-based, so a locked phone loses no time). `useWakeLock` keeps the screen awake while a timer runs. At the end of a countdown: one short tone (`playTone`), vibration where supported (`vibrate`) and a visual change.
-
-Expected later:
 - **Button** `danger` variant for stop and delete.
 - **Rating** (easy / good / hard): a three-option toggle group (`aria-pressed`).
 - **ConfirmDialog** for quitting a workout or deleting data. Focus starts on the safe option.

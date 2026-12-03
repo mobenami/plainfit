@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable } from 'dexie'
+import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
 
 // Local rows have no user id: a guest has no user. Milestone 5 attaches
 // user_id when it uploads them. Timestamps are ISO strings.
@@ -25,12 +26,49 @@ export interface UserChainLevelRow {
   updatedAt: string
 }
 
+/** One workout. `plan` is what the session prescribed, fixed at its start. */
+export interface WorkoutSessionRow {
+  id: string
+  programSlug: string
+  dayCode: string
+  status: 'active' | 'ended'
+  startedAt: string
+  endedAt: string | null
+  plan: SessionPlanEntry[]
+  /** Slot positions skipped with "Too hard / pain" at level 1. */
+  skipped: number[]
+  /** "Too hard / pain" changes during the session, then the end-of-session changes. */
+  levelChanges: LevelChange[]
+}
+
+/** One logged set: the raw result. */
+export interface SetRow {
+  id: string
+  sessionId: string
+  slotPosition: number
+  exerciseSlug: string
+  setNumber: number
+  target: number
+  result: number
+  /** The exercise's rating, written to all its sets; null until rated. */
+  rating: Rating | null
+  createdAt: string
+}
+
+export interface SettingRow {
+  key: 'sound'
+  value: boolean
+}
+
 export const DB_NAME = 'plainfit'
 
 export class PlainFitDb extends Dexie {
   placementResults!: EntityTable<PlacementResultRow, 'id'>
   userPrograms!: EntityTable<UserProgramRow, 'id'>
   userChainLevels!: EntityTable<UserChainLevelRow, 'chain'>
+  workoutSessions!: EntityTable<WorkoutSessionRow, 'id'>
+  sets!: EntityTable<SetRow, 'id'>
+  settings!: EntityTable<SettingRow, 'key'>
 
   constructor(name: string = DB_NAME) {
     super(name)
@@ -40,6 +78,17 @@ export class PlainFitDb extends Dexie {
       userPrograms: 'id',
       userChainLevels: 'chain',
     })
+    // Milestone 3: workouts and settings. Roll back with a later version that
+    // sets these stores to null; version-1 data is untouched either way.
+    this.version(2)
+      .stores({
+        workoutSessions: 'id, status, endedAt',
+        sets: 'id, sessionId, createdAt',
+        settings: 'key',
+      })
+      .upgrade(() => {
+        // Nothing to migrate: version 2 only adds empty tables.
+      })
   }
 }
 

@@ -130,4 +130,16 @@ describe('load errors', () => {
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
     expect(screen.queryByText(/InvalidStateError/)).not.toBeInTheDocument()
   })
+
+  it.each(['/workout', '/workout/summary'])(
+    'shows the load error on %s (workout spec UI contract)',
+    async (start) => {
+      vi.mocked(getSavedProgram).mockRejectedValueOnce(new Error('InvalidStateError: db closed'))
+      renderRoute(start)
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "Couldn't load your data on this device. Reload to try again.",
+      )
+      expect(screen.queryByText(/InvalidStateError/)).not.toBeInTheDocument()
+    },
+  )
 })

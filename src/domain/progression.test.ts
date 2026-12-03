@@ -1,0 +1,411 @@
+import { describe, expect, it } from 'vitest'
+import { catalog } from '../data/catalog'
+import type { ProgramSlot } from '../data/catalog/types'
+import {
+  applyBreak,
+  applyDeload,
+  endOfSessionChanges,
+  initialTarget,
+  isBreak,
+  isDeloadWeek,
+  planSession,
+  prescribeSlot,
+  programWeek,
+  slotOutcome,
+  type LastSlotSession,
+} from './progression'
+import type { LoggedSet, Rating, SessionPlanEntry } from './workout'
+
+function slot(programSlug: string, dayCode: string, position: number): ProgramSlot {
+  const found = catalog.programSlots.find(
+    (s) => s.programSlug === programSlug && s.dayCode === dayCode && s.position === position,
+  )
+  if (!found) throw new Error('test slot missing')
+  return found
+}
+
+// Beginner A: 1 squat (8-12), 2 push (6-10), 3 hinge (10-15), 4 pull (8-12), 5 plank (20-30 s).
+const beginnerSquat = slot('beginner_3x', 'A', 1)
+const beginnerPush = slot('beginner_3x', 'A', 2)
+const beginnerHinge = slot('beginner_3x', 'A', 3)
+const beginnerPull = slot('beginner_3x', 'A', 4)
+const beginnerPlank = slot('beginner_3x', 'A', 5)
+// Intermediate A: 1 push (8-12), 2 squat (8-12), 5 plank (30-45 s), 6 climbers finisher (30-40 s).
+const intermediatePush = slot('intermediate_3x', 'A', 1)
+const intermediateSquat = slot('intermediate_3x', 'A', 2)
+const intermediatePlank = slot('intermediate_3x', 'A', 5)
+const intermediateClimbers = slot('intermediate_3x', 'A', 6)
+// Advanced A: 4 hinge, top level 3 (8-12, 3 sets).
+const advancedHinge = slot('advanced_3x', 'A', 4)
+
+describe('initialTarget (spec AC30)', () => {
+  it.each([
+    ['P1 squat 15 → 9', beginnerSquat, 15, 9],
+    ['P1 push 3 → 1, clamped to 6', beginnerPush, 3, 6],
+    ['P1 plank 25 → 16, clamped to 20', beginnerPlank, 25, 20],
+    ['P2 push 10 → 6, clamped to 8', intermediatePush, 10, 8],
+    ['P2 squat 35 → 22, clamped to 12', intermediateSquat, 35, 12],
+    ['P2 plank 60 → 39', intermediatePlank, 60, 39],
+    ['65% of 20 is exactly 13', beginnerHinge, 20, 13],
+  ])('%s', (_name, range, value, expected) => {
+    expect(initialTarget(range, value)).toBe(expected)
+  })
+
+  it.each([
+    ['hinge, no placement test', beginnerHinge, 10],
+    ['pull, no placement test', beginnerPull, 8],
+    ['finisher', intermediateClimbers, 30],
+  ])('uses target_min for %s', (_name, range, expected) => {
+    expect(initialTarget(range, null)).toBe(expected)
+  })
+})
+
+describe('slotOutcome (spec AC31)', () => {
+  const push = beginnerPush // 6-10
+  it.each<[string, number, number[], Rating | null, ReturnType<typeof slotOutcome>]>([
+    ['T 6, 6 6 Good → 7', 6, [6, 6], 'good', { kind: 'target', target: 7 }],
+    ['T 6, 6 7 Easy → 8', 6, [6, 7], 'easy', { kind: 'target', target: 8 }],
+    ['T 9, 9 9 Easy → capped at 10', 9, [9, 9], 'easy', { kind: 'target', target: 10 }],
+    ['T 9, 9 9 Good → 10', 9, [9, 9], 'good', { kind: 'target', target: 10 }],
+    ['T 8, 8 8 Hard → 8', 8, [8, 8], 'hard', { kind: 'target', target: 8 }],
+    ['T 8, 8 7 missed by 1 → 8', 8, [8, 7], 'good', { kind: 'target', target: 8 }],
+    ['T 8, 8 6 missed by 2 → 8', 8, [8, 6], 'easy', { kind: 'target', target: 8 }],
+    ['T 8, 8 5 missed by 3 → 6', 8, [8, 5], 'good', { kind: 'target', target: 6 }],
+    ['T 7, 7 4 → 5, clamped to 6', 7, [7, 4], 'good', { kind: 'target', target: 6 }],
+    ['T 6, 6 3 at target_min → drop', 6, [6, 3], 'good', { kind: 'drop' }],
+    ['all at target_max → max', 9, [10, 10], 'hard', { kind: 'max' }],
+    ['above target_max → max', 6, [12, 11], 'good', { kind: 'max' }],
+    ['one set at max, one below → not max', 9, [10, 9], 'good', { kind: 'target', target: 10 }],
+    ['single logged set, hit → +1 (AC35)', 6, [6], 'good', { kind: 'target', target: 7 }],
+    ['no rating counts as good', 6, [6, 6], null, { kind: 'target', target: 7 }],
+  ])('%s', (_name, target, results, rating, expected) => {
+    expect(slotOutcome({ target, results, rating }, push)).toEqual(expected)
+  })
+
+  it('works the same for seconds: Plank T 20, 20 21 Good → 21', () => {
+    expect(slotOutcome({ target: 20, results: [20, 21], rating: 'good' }, beginnerPlank)).toEqual({
+      kind: 'target',
+      target: 21,
+    })
+  })
+
+  it('throws without a logged set', () => {
+    expect(() => slotOutcome({ target: 6, results: [], rating: 'good' }, push)).toThrow()
+  })
+})
+
+const last = (over: Partial<LastSlotSession>): LastSlotSession => ({
+  target: 6,
+  results: [6, 6],
+  rating: 'good',
+  baseSets: 2,
+  tooHard: false,
+  ...over,
+})
+
+describe('prescribeSlot (spec AC30-AC36)', () => {
+  it('starts from the placement result without history', () => {
+    expect(
+      prescribeSlot({ slot: beginnerSquat, level: 2, topLevel: 5, placementValue: 15, last: null }),
+    ).toEqual({ target: 9, baseSets: 2 })
+  })
+
+  it('follows the last session', () => {
+    expect(
+      prescribeSlot({ slot: beginnerPush, level: 3, topLevel: 7, placementValue: null, last: last({}) }),
+    ).toEqual({ target: 7, baseSets: 2 })
+  })
+
+  it('adds a set at the top level and restarts at target_min (AC32)', () => {
+    expect(
+      prescribeSlot({
+        slot: advancedHinge,
+        level: 3,
+        topLevel: 3,
+        placementValue: null,
+        last: last({ target: 11, results: [12, 12, 12], baseSets: 3 }),
+      }),
+    ).toEqual({ target: 8, baseSets: 4 })
+  })
+
+  it('caps the extra sets at 5 (AC32)', () => {
+    expect(
+      prescribeSlot({
+        slot: advancedHinge,
+        level: 3,
+        topLevel: 3,
+        placementValue: null,
+        last: last({ target: 11, results: [12, 12, 12, 12, 12], baseSets: 5 }),
+      }),
+    ).toEqual({ target: 8, baseSets: 5 })
+  })
+
+  it('keeps the extra sets while the level stays', () => {
+    expect(
+      prescribeSlot({
+        slot: advancedHinge,
+        level: 3,
+        topLevel: 3,
+        placementValue: null,
+        last: last({ target: 8, results: [8, 8, 8, 8], baseSets: 4 }),
+      }),
+    ).toEqual({ target: 9, baseSets: 4 })
+  })
+
+  it('stays at target_min at level 1 after a drop (AC33)', () => {
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 1,
+        topLevel: 5,
+        placementValue: null,
+        last: last({ target: 8, results: [8, 4] }),
+      }),
+    ).toEqual({ target: 8, baseSets: 2 })
+  })
+
+  it('after "Too hard / pain", all at target_max gives target_max, same level (AC34)', () => {
+    expect(
+      prescribeSlot({
+        slot: beginnerPush,
+        level: 2,
+        topLevel: 7,
+        placementValue: null,
+        last: last({ results: [10, 10], tooHard: true }),
+      }),
+    ).toEqual({ target: 10, baseSets: 2 })
+  })
+
+  it('after "Too hard / pain", a bad miss at target_min stays at target_min (AC34)', () => {
+    expect(
+      prescribeSlot({
+        slot: beginnerPush,
+        level: 2,
+        topLevel: 7,
+        placementValue: null,
+        last: last({ results: [6, 2], tooHard: true }),
+      }),
+    ).toEqual({ target: 6, baseSets: 2 })
+  })
+
+  it('uses the same rules for finishers and per-side slots (AC36)', () => {
+    expect(
+      prescribeSlot({
+        slot: intermediateClimbers,
+        level: 1,
+        topLevel: 1,
+        placementValue: null,
+        last: last({ target: 30, results: [30, 31], rating: 'easy' }),
+      }),
+    ).toEqual({ target: 32, baseSets: 2 })
+    expect(
+      prescribeSlot({
+        slot: intermediateSquat,
+        level: 3,
+        topLevel: 5,
+        placementValue: null,
+        last: last({ target: 12, results: [12, 10, 12], baseSets: 3 }),
+      }),
+    ).toEqual({ target: 12, baseSets: 3 })
+  })
+})
+
+describe('isBreak (spec AC37)', () => {
+  const now = new Date(2026, 11, 8, 9)
+  it.each<[string, Date | null, boolean]>([
+    ['first workout', null, false],
+    ['6 days', new Date(2026, 11, 2, 9), false],
+    ['exactly 7 days', new Date(2026, 11, 1, 9), true],
+    ['7 calendar days, under 7×24 h', new Date(2026, 11, 1, 23), true],
+    ['10 days', new Date(2026, 10, 28, 9), true],
+  ])('%s → %s', (_name, lastEnded, expected) => {
+    expect(isBreak(lastEnded, now)).toBe(expected)
+  })
+
+  it('counts calendar days: Dec 1 23:00 → Dec 8 00:30', () => {
+    expect(isBreak(new Date(2026, 11, 1, 23), new Date(2026, 11, 8, 0, 30))).toBe(true)
+  })
+})
+
+describe('applyBreak (spec AC37)', () => {
+  it.each([
+    ['11 → 9', beginnerSquat, 11, 9],
+    ['6 → 5, clamped to 6', beginnerPush, 6, 6],
+    ['12 → 10', beginnerSquat, 12, 10],
+  ])('%s', (_name, range, target, expected) => {
+    expect(applyBreak(target, range)).toBe(expected)
+  })
+})
+
+describe('programWeek and isDeloadWeek (spec AC38)', () => {
+  const start = new Date(2026, 11, 1, 9)
+  it.each([
+    [new Date(2026, 11, 1, 20), 1, false],
+    [new Date(2026, 11, 7, 23), 1, false],
+    [new Date(2026, 11, 8, 6), 2, false],
+    [new Date(2026, 11, 28, 9), 4, false],
+    [new Date(2026, 11, 29, 9), 5, true],
+    [new Date(2026, 11, 30, 9), 5, true],
+    [new Date(2027, 0, 5, 9), 6, false],
+    [new Date(2027, 0, 26, 9), 9, false],
+    [new Date(2027, 1, 2, 9), 10, true],
+  ])('%s → week %i', (now, week, deload) => {
+    expect(programWeek(start, now)).toBe(week)
+    expect(isDeloadWeek(week)).toBe(deload)
+  })
+
+  it.each([
+    [2, 1],
+    [1, 1],
+    [4, 3],
+  ])('deload %i sets → %i', (sets, expected) => {
+    expect(applyDeload(sets)).toBe(expected)
+  })
+})
+
+describe('planSession (spec AC30, AC37, AC38)', () => {
+  const p1Slots = [1, 2, 3, 4, 5].map((position) => slot('beginner_3x', 'A', position))
+  const p1 = (s: ProgramSlot) => {
+    const levels: Record<string, [number, number | null]> = {
+      squat: [2, 15],
+      push: [3, 3],
+      hinge: [1, null],
+      pull: [1, null],
+      plank: [2, 25],
+    }
+    const found = levels[s.chain]
+    if (!found) throw new Error('test chain missing')
+    const [level, placementValue] = found
+    return { slot: s, level, placementValue, last: null }
+  }
+
+  it('gives P1 Workout A its first plan', () => {
+    const plan = planSession(p1Slots.map(p1), { onBreak: false, deload: false }, catalog)
+    expect(plan.map((e) => [e.exerciseSlug, e.target, e.sets])).toEqual([
+      ['bodyweight_squat', 9, 2],
+      ['knee_push_up', 6, 2],
+      ['glute_bridge', 10, 2],
+      ['superman', 8, 2],
+      ['plank', 20, 2],
+    ])
+  })
+
+  it('reduces targets on a break and sets in a deload week, keeping the base', () => {
+    const plan = planSession(
+      [{ slot: beginnerSquat, level: 2, placementValue: null, last: last({ target: 10, results: [10, 10] }) }],
+      { onBreak: true, deload: true },
+      catalog,
+    )
+    expect(plan[0]).toMatchObject({ target: 9, sets: 1, baseSets: 2 })
+  })
+})
+
+describe('endOfSessionChanges (spec AC19, AC32-AC35)', () => {
+  const entry = (over: Partial<SessionPlanEntry>): SessionPlanEntry => ({
+    position: 2,
+    chain: 'push',
+    exerciseSlug: 'knee_push_up',
+    baseSets: 2,
+    sets: 2,
+    target: 9,
+    ...over,
+  })
+  const set = (position: number, slug: string, result: number, rating: Rating | null = 'good'): LoggedSet => ({
+    slotPosition: position,
+    exerciseSlug: slug,
+    setNumber: 1,
+    target: 0,
+    result,
+    rating,
+    createdAt: '2026-12-01T09:00:00.000Z',
+  })
+  const slots = [1, 2, 3, 4, 5].map((position) => slot('beginner_3x', 'A', position))
+  const run = (input: {
+    plan: SessionPlanEntry[]
+    sets: LoggedSet[]
+    skipped?: number[]
+    recorded?: Parameters<typeof endOfSessionChanges>[0]['recorded']
+    slotList?: ProgramSlot[]
+  }) =>
+    endOfSessionChanges(
+      {
+        plan: input.plan,
+        slots: input.slotList ?? slots,
+        sets: input.sets,
+        skipped: input.skipped ?? [],
+        recorded: input.recorded ?? [],
+      },
+      catalog,
+    )
+
+  it('levels up below the top: Knee Push-up → Push-up', () => {
+    expect(
+      run({ plan: [entry({})], sets: [set(2, 'knee_push_up', 10), set(2, 'knee_push_up', 10)] }),
+    ).toEqual({
+      levels: [{ chain: 'push', level: 4 }],
+      changes: [{ kind: 'up', position: 2, chain: 'push', fromSlug: 'knee_push_up', toSlug: 'push_up' }],
+    })
+  })
+
+  it('adds a set at the top level', () => {
+    const plan = [
+      entry({ position: 4, chain: 'hinge', exerciseSlug: 'elevated_single_leg_hip_thrust', baseSets: 3, sets: 3, target: 11 }),
+    ]
+    const sets = [12, 12, 12].map((r) => set(4, 'elevated_single_leg_hip_thrust', r))
+    expect(run({ plan, sets, slotList: [advancedHinge] })).toEqual({
+      levels: [],
+      changes: [
+        { kind: 'extra-set', position: 4, chain: 'hinge', exerciseSlug: 'elevated_single_leg_hip_thrust', sets: 4 },
+      ],
+    })
+  })
+
+  it('makes no extra-set card at 5 sets', () => {
+    const plan = [
+      entry({ position: 4, chain: 'hinge', exerciseSlug: 'elevated_single_leg_hip_thrust', baseSets: 5, sets: 5, target: 11 }),
+    ]
+    const sets = [12, 12, 12, 12, 12].map((r) => set(4, 'elevated_single_leg_hip_thrust', r))
+    expect(run({ plan, sets, slotList: [advancedHinge] })).toEqual({ levels: [], changes: [] })
+  })
+
+  it('levels down above level 1: Knee Push-up → Incline Push-up', () => {
+    expect(
+      run({ plan: [entry({ target: 6 })], sets: [set(2, 'knee_push_up', 6), set(2, 'knee_push_up', 3)] }),
+    ).toEqual({
+      levels: [{ chain: 'push', level: 2 }],
+      changes: [{ kind: 'down', position: 2, chain: 'push', fromSlug: 'knee_push_up', toSlug: 'incline_push_up' }],
+    })
+  })
+
+  it('changes nothing at level 1: Superman 8, 4', () => {
+    const plan = [entry({ position: 4, chain: 'pull', exerciseSlug: 'superman', target: 8 })]
+    expect(run({ plan, sets: [set(4, 'superman', 8), set(4, 'superman', 4)] })).toEqual({
+      levels: [],
+      changes: [],
+    })
+  })
+
+  it('ignores a slot that used "Too hard / pain" (AC19)', () => {
+    const plan = [entry({ exerciseSlug: 'incline_push_up', target: 6 })]
+    expect(
+      run({
+        plan,
+        sets: [set(2, 'incline_push_up', 10), set(2, 'incline_push_up', 10)],
+        recorded: [{ kind: 'too-hard', position: 2, chain: 'push', fromSlug: 'knee_push_up', toSlug: 'incline_push_up' }],
+      }),
+    ).toEqual({ levels: [], changes: [] })
+  })
+
+  it('ignores a skipped slot and a slot with no sets', () => {
+    expect(run({ plan: [entry({})], sets: [set(2, 'knee_push_up', 10)], skipped: [2] })).toEqual({
+      levels: [],
+      changes: [],
+    })
+    expect(run({ plan: [entry({})], sets: [] })).toEqual({ levels: [], changes: [] })
+  })
+
+  it('judges a partial exercise on its logged sets (AC35)', () => {
+    const plan = [entry({ sets: 3 })]
+    expect(run({ plan, sets: [set(2, 'knee_push_up', 10), set(2, 'knee_push_up', 10)] }).changes).toHaveLength(1)
+  })
+})

@@ -13,7 +13,7 @@ A new user takes a three-part timed placement test (max push-ups, squats in 60 s
 4. **Plank** (`/onboarding/plank`). Instruction, the Plank cue and "Start". The stopwatch "Time held" counts up from "0 s" and keeps the screen awake. "Stop" shows a "Seconds held" stepper prefilled with the whole seconds elapsed (47.8 s → 47), plus "Restart" and "See my program". "Back" returns to squats with values kept.
 5. **Save.** "See my program" submits the three values. The program level is beginner, intermediate or advanced by the `SPEC.md` thresholds; push, squat and plank start from `placement_rules`, every other chain in the program from its slot's `default_level`. Everything is saved in one transaction. If assignment or saving fails, the plank step stays with its values, shows "Couldn't save your results on this device. Try again." (`role="alert"`), and the primary button becomes "Try again". Tapping "Restart" hides that error (and the button reads "See my program" again) until the next submission fails.
 6. **Result** (`/onboarding/result`). "Your program", the program name, description, "3 days a week · about <n> min", the three results, the line "You alternate the two workouts: A, B, A one week, then B, A, B the next.", and two lists naming each day's exercises in slot order at the starting levels. Each list is a region headed "Workout <code>: <name>": "Workout A: Push, legs and hips" for every program, and "Workout B: Push, legs and core" (beginner) or "Workout B: Shoulders, legs and core" (intermediate, advanced). "Go to home" goes to `/`.
-7. **Home** (`/`). "PlainFit", the program name and "Next workout: Workout A: Push, legs and hips". No workout button yet (milestone 3). Reloads, reopened tabs and offline relaunches land here; onboarding is not shown again.
+7. **Home** (`/`). "PlainFit", the program name and "Next workout: Workout A: Push, legs and hips", and "Start workout" (see [workout player](workout-player.md)). Reloads, reopened tabs and offline relaunches land here; onboarding is not shown again.
 
 Routing rules:
 - With a saved program, `/onboarding`, `/onboarding/push-ups`, `/onboarding/squats` and `/onboarding/plank` redirect to `/`.
@@ -35,7 +35,7 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 
 ## Data
 - Catalog: `src/data/catalog/catalog.json`, generated from `supabase/seed.sql` and bundled (precached by the service worker). `catalog.test.ts` fails `npm run check` if it is stale. Day names come from the catalog at load time, never from saved data, so a seed rename reaches existing users on the next app update without redoing onboarding.
-- IndexedDB database `plainfit`, Dexie version 1 (no `user_id` on rows; timestamps are ISO strings):
+- IndexedDB database `plainfit`, tables from Dexie version 1 (version 2 adds the workout tables, see [workout player](workout-player.md); no `user_id` on rows; timestamps are ISO strings):
   - `placementResults` (`id, takenAt`): `pushUpsMax`, `squats60s`, `plankSec`, `takenAt`.
   - `userPrograms` (`id`): one row, `programSlug`, `startedAt`, `nextDayCode` (`"A"`).
   - `userChainLevels` (`chain`): `level`, `updatedAt`, one row per chain of the assigned program.
@@ -43,7 +43,7 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 
 ## Known limitations
 - A test in progress is not saved across reloads.
-- No retake of the placement test and no 5-week retest prompt (milestone 4). No initial targets yet (milestone 4).
+- No retake of the placement test and no 5-week retest prompt (milestone 4). The placement results set the first workout's targets (see [workout player](workout-player.md)).
 - The squat count can't be entered without running the countdown; tapping "Stop" right after "Start timer" is the workaround.
-- The tone always plays; there is no sound setting before milestone 3. iOS plays audio only after the "Start timer" tap unlocks it, and has no vibration.
+- The tone always plays during onboarding; the "Sound" switch exists only in the workout player. iOS plays audio only after the "Start timer" tap unlocks it, and has no vibration.
 - Data is on this device only; iOS may evict IndexedDB, and onboarding then runs again.

@@ -1,0 +1,402 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { catalog } from './catalog'
+import { PlainFitDb } from './db'
+import { saveOnboarding } from './onboardingRepository'
+import {
+  endSession,
+  getActiveSession,
+  getHomeStatus,
+  getLatestEndedSession,
+  logSet,
+  rateAndEnd,
+  rateExercise,
+  skipAndEnd,
+  skipExercise,
+  startSession,
+  switchToEasier,
+} from './workoutRepository'
+import { assignProgram, type PlacementResults } from '../domain/placement'
+import type { Rating } from '../domain/workout'
+
+const opened: PlainFitDb[] = []
+
+function freshDb(name = `test-${crypto.randomUUID()}`) {
+  const database = new PlainFitDb(name)
+  opened.push(database)
+  return database
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((d) => d.delete()))
+})
+
+const P1: PlacementResults = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
+const ADVANCED: PlacementResults = { pushUpsMax: 30, squats60s: 50, plankSec: 100 }
+const assigned = new Date(2026, 11, 1, 8)
+const day = (date: number, hour = 9) => new Date(2026, 11, date, hour)
+
+async function onboard(results: PlacementResults) {
+  const database = freshDb()
+  await saveOnboarding({ results, assignment: assignProgram(results, catalog), now: assigned }, database)
+  return database
+}
+
+type Overrides = Record<number, { results?: number[]; rating?: Rating }>
+
+/** Plays the next workout: every slot at its target (or the override), rated, then ended. */
+async function play(database: PlainFitDb, now: Date, overrides: Overrides = {}) {
+  const id = await startSession(now, database)
+  const active = await getActiveSession(database)
+  if (!active) throw new Error('no session')
+  for (const entry of active.session.plan) {
+    const results = overrides[entry.position]?.results ?? Array<number>(entry.sets).fill(entry.target)
+    for (const [i, result] of results.entries()) {
+      await logSet({ sessionId: id, position: entry.position, setNumber: i + 1, result }, now, database)
+    }
+    await rateExercise(
+      { sessionId: id, position: entry.position, rating: overrides[entry.position]?.rating ?? 'good' },
+      database,
+    )
+  }
+  await endSession(id, now, database)
+  return active.session.plan
+}
+
+async function activePlan(database: PlainFitDb) {
+  const active = await getActiveSession(database)
+  if (!active) throw new Error('no session')
+  return active.session
+}
+
+const targets = (plan: { exerciseSlug: string; target: number; sets: number }[]) =>
+  plan.map((e) => [e.exerciseSlug, e.target, e.sets])
+
+describe('startSession (spec AC2, AC30, AC40)', () => {
+  it('fixes the P1 Workout A plan from the placement test', async () => {
+    const database = await onboard(P1)
+    await startSession(day(1), database)
+    const session = await activePlan(database)
+    expect(session).toMatchObject({ programSlug: 'beginner_3x', dayCode: 'A', status: 'active' })
+    expect(targets(session.plan)).toEqual([
+      ['bodyweight_squat', 9, 2],
+      ['knee_push_up', 6, 2],
+      ['glute_bridge', 10, 2],
+      ['superman', 8, 2],
+      ['plank', 20, 2],
+    ])
+  })
+
+  it('returns the workout in progress instead of starting a second', async () => {
+    const database = await onboard(P1)
+    const first = await startSession(day(1), database)
+    expect(await startSession(day(1), database)).toBe(first)
+    expect(await database.workoutSessions.count()).toBe(1)
+  })
+
+  it('keeps the plan when a level changes during the session (AC40)', async () => {
+    const database = await onboard(P1)
+    await startSession(day(1), database)
+    await database.userChainLevels.put({ chain: 'squat', level: 3, updatedAt: day(1).toISOString() })
+    expect((await activePlan(database)).plan[0]).toMatchObject({ exerciseSlug: 'bodyweight_squat', target: 9 })
+  })
+})
+
+describe('logSet and rateExercise (spec AC13, AC21, AC22)', () => {
+  it('saves a set that a fresh database instance reads back', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 8 }, day(1), database)
+    const reopened = freshDb(database.name)
+    const active = await getActiveSession(reopened)
+    expect(active?.sets).toEqual([
+      expect.objectContaining({
+        slotPosition: 1,
+        exerciseSlug: 'bodyweight_squat',
+        setNumber: 1,
+        target: 9,
+        result: 8,
+        rating: null,
+      }),
+    ])
+  })
+
+  it('writes a set once on a double tap and refuses a set out of order', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    const input = { sessionId: id, position: 1, setNumber: 1, result: 9 }
+    await Promise.all([logSet(input, day(1), database), logSet(input, day(1), database)])
+    expect(await database.sets.count()).toBe(1)
+    await expect(
+      logSet({ sessionId: id, position: 2, setNumber: 1, result: 6 }, day(1), database),
+    ).rejects.toThrow()
+  })
+
+  it('rates every set of the exercise', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 2, result: 9 }, day(1), database)
+    await rateExercise({ sessionId: id, position: 1, rating: 'easy' }, database)
+    expect((await database.sets.toArray()).map((s) => s.rating)).toEqual(['easy', 'easy'])
+  })
+})
+
+describe('endSession (spec AC23, AC25, AC27)', () => {
+  it('deletes a session with no sets and keeps the day', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    expect(await endSession(id, day(1), database)).toBe('deleted')
+    expect(await database.workoutSessions.count()).toBe(0)
+    expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('A')
+  })
+
+  it('ends a session, flips the day and stores level changes; a second end changes nothing', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1), { 2: { results: [10, 10] } })
+    const ended = await getLatestEndedSession(database)
+    expect(ended?.session).toMatchObject({ status: 'ended', endedAt: day(1).toISOString() })
+    expect(ended?.session.levelChanges).toEqual([
+      { kind: 'up', position: 2, chain: 'push', fromSlug: 'knee_push_up', toSlug: 'push_up' },
+    ])
+    expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('B')
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 4 })
+
+    const id = ended?.session.id ?? ''
+    expect(await endSession(id, day(2), database)).toBe('ended')
+    expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('B')
+  })
+
+  it('keeps a session with no sets as ended when "Too hard / pain" changed a level, and keeps the day', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(1), database)
+    expect(await endSession(id, day(1, 10), database)).toBe('ended')
+    const ended = await getLatestEndedSession(database)
+    expect(ended?.session).toMatchObject({ id, status: 'ended', endedAt: day(1, 10).toISOString() })
+    expect(ended?.sets).toEqual([])
+    expect(ended?.session.levelChanges).toMatchObject([
+      { kind: 'too-hard', position: 2, fromSlug: 'knee_push_up', toSlug: 'incline_push_up' },
+    ])
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 2 })
+    expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('A')
+  })
+
+  it('counts a break from the last session with sets, not a kept empty one (AC37)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1))
+    const id = await startSession(day(9), database)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(9), database)
+    await endSession(id, day(9), database)
+    expect(await getHomeStatus(day(9, 12), database)).toMatchObject({ welcomeBack: true })
+    await startSession(day(9, 12), database)
+    // The squat target matches a run with no empty session in between: both are on a break.
+    const squat = (await activePlan(database)).plan[0]
+    const fresh = await onboard(P1)
+    await play(fresh, day(1))
+    await startSession(day(9, 12), fresh)
+    expect(squat?.target).toBe((await activePlan(fresh)).plan[0]?.target)
+  })
+
+  it('returns null with no ended session', async () => {
+    expect(await getLatestEndedSession(await onboard(P1))).toBeNull()
+  })
+})
+
+describe('progression through history (spec AC31-AC39)', () => {
+  it('raises the target from the last Workout A: Knee Push-up 6, 6 Good → 7 (AC31)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1))
+    await play(database, day(3))
+    await startSession(day(5), database)
+    expect((await activePlan(database)).plan[1]).toMatchObject({ exerciseSlug: 'knee_push_up', target: 7 })
+  })
+
+  it('shares a level up with Workout B, which restarts at target_min (AC32, AC39)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1), { 1: { results: [9, 9], rating: 'easy' }, 2: { results: [10, 10] } })
+    await startSession(day(3), database)
+    const planB = (await activePlan(database)).plan
+    expect(planB[1]).toMatchObject({ exerciseSlug: 'push_up', target: 6 })
+    // Workout B's squat slot has its own history: none yet, so the placement target.
+    expect(planB[0]).toMatchObject({ exerciseSlug: 'bodyweight_squat', target: 9 })
+  })
+
+  it('drops a level at target_min and missed by 3 (AC33)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1), { 2: { results: [6, 3] } })
+    await play(database, day(3))
+    await startSession(day(5), database)
+    expect((await activePlan(database)).plan[1]).toMatchObject({ exerciseSlug: 'incline_push_up', target: 6 })
+  })
+
+  it('after "Too hard / pain", progresses from the post-switch sets only (AC34)', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 2, result: 9 }, day(1), database)
+    await rateExercise({ sessionId: id, position: 1, rating: 'good' }, database)
+    await logSet({ sessionId: id, position: 2, setNumber: 1, result: 2 }, day(1), database)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(1, 10), database)
+    expect((await activePlan(database)).plan[1]).toMatchObject({
+      exerciseSlug: 'incline_push_up',
+      target: 6,
+    })
+    await logSet({ sessionId: id, position: 2, setNumber: 2, result: 10 }, day(1, 10), database)
+    await rateExercise({ sessionId: id, position: 2, rating: 'good' }, database)
+    await endSession(id, day(1, 11), database)
+    // No other progression that session: still level 2.
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 2 })
+
+    await play(database, day(3))
+    await startSession(day(5), database)
+    // All post-switch sets at target_max → target_max at the same level.
+    expect((await activePlan(database)).plan[1]).toMatchObject({ exerciseSlug: 'incline_push_up', target: 10 })
+  })
+
+  it('ignores a slot skipped at level 1 and falls back to its previous session (AC34)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1)) // Superman 8, 8 Good → 9
+    await play(database, day(3))
+    const id = await startSession(day(5), database)
+    expect((await activePlan(database)).plan[3]).toMatchObject({ exerciseSlug: 'superman', target: 9 })
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(5), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 2, result: 9 }, day(5), database)
+    await rateExercise({ sessionId: id, position: 1, rating: 'good' }, database)
+    await skipExercise({ sessionId: id, position: 2 }, database)
+    await skipExercise({ sessionId: id, position: 3 }, database)
+    await skipExercise({ sessionId: id, position: 4 }, database)
+    await endSession(id, day(5), database)
+    await play(database, day(7))
+    await startSession(day(9), database)
+    expect((await activePlan(database)).plan[3]).toMatchObject({ exerciseSlug: 'superman', target: 9 })
+  })
+
+  it('adds a set at the top level and keeps it (AC32)', async () => {
+    const database = await onboard(ADVANCED)
+    await play(database, day(1), { 4: { results: [12, 12, 12] } })
+    await play(database, day(3))
+    await startSession(day(5), database)
+    expect((await activePlan(database)).plan[3]).toMatchObject({
+      exerciseSlug: 'elevated_single_leg_hip_thrust',
+      target: 8,
+      sets: 4,
+    })
+    const ended = await play(database, day(5))
+    expect(ended[3]?.sets).toBe(4)
+    await play(database, day(7))
+    await startSession(day(9), database)
+    expect((await activePlan(database)).plan[3]).toMatchObject({ target: 9, sets: 4 })
+  })
+
+  it('lightens targets after 7+ days off (AC37)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1), { 1: { results: [9, 9], rating: 'easy' } }) // squat → 11
+    await play(database, day(3))
+    expect(await getHomeStatus(day(10), database)).toMatchObject({ welcomeBack: true })
+    await startSession(day(10), database)
+    // 11 → floor(9.35) = 9; Knee Push-up 7 → 5 → 6.
+    const plan = (await activePlan(database)).plan
+    expect(plan[0]).toMatchObject({ exerciseSlug: 'bodyweight_squat', target: 9 })
+    expect(plan[1]).toMatchObject({ exerciseSlug: 'knee_push_up', target: 6 })
+  })
+
+  it('removes a set in a deload week only (AC38)', async () => {
+    const database = await onboard(P1)
+    expect(await getHomeStatus(day(29), database)).toMatchObject({ deload: true })
+    await play(database, day(29))
+    const latest = await getLatestEndedSession(database)
+    expect(latest?.session.plan.map((e) => e.sets)).toEqual([1, 1, 1, 1, 1])
+    await play(database, new Date(2027, 0, 5, 9))
+    await startSession(new Date(2027, 0, 6, 9), database)
+    expect((await activePlan(database)).plan.map((e) => e.sets)).toEqual([2, 2, 2, 2, 2])
+  })
+})
+
+describe('rateAndEnd and skipAndEnd (spec AC14, AC18; one transaction)', () => {
+  it('rates the last exercise and ends the workout', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    expect(await rateAndEnd({ sessionId: id, position: 1, rating: 'easy' }, day(1), database)).toBe('ended')
+    expect((await database.sets.toArray()).map((s) => s.rating)).toEqual(['easy'])
+    expect((await getLatestEndedSession(database))?.session.id).toBe(id)
+  })
+
+  it('saves neither the rating nor the end when ending fails', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    vi.spyOn(database.userPrograms, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(rateAndEnd({ sessionId: id, position: 1, rating: 'easy' }, day(1), database)).rejects.toThrow()
+    expect((await database.sets.toArray()).map((s) => s.rating)).toEqual([null])
+    expect((await activePlan(database)).status).toBe('active')
+  })
+
+  it('skips the last exercise and ends; with nothing logged, deletes the session', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    expect(await skipAndEnd({ sessionId: id, position: 1 }, day(1), database)).toBe('deleted')
+    expect(await database.workoutSessions.count()).toBe(0)
+  })
+
+  it('saves neither the skip nor the end when ending fails', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    vi.spyOn(database.userPrograms, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(skipAndEnd({ sessionId: id, position: 5 }, day(1), database)).rejects.toThrow()
+    expect((await activePlan(database)).skipped).toEqual([])
+  })
+})
+
+describe('switchToEasier and skipExercise (spec AC18)', () => {
+  it('switches once on a double tap', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    const input = { sessionId: id, position: 2, fromSlug: 'knee_push_up' }
+    await switchToEasier(input, day(1), database)
+    await switchToEasier(input, day(1), database)
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 2 })
+    expect((await activePlan(database)).levelChanges).toHaveLength(1)
+  })
+
+  it('changes nothing when the write fails part way', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    vi.spyOn(database.workoutSessions, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(
+      switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(1), database),
+    ).rejects.toThrow()
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 3 })
+    expect((await activePlan(database)).plan[1]?.exerciseSlug).toBe('knee_push_up')
+  })
+
+  it('refuses to switch at level 1', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await expect(
+      switchToEasier({ sessionId: id, position: 4, fromSlug: 'superman' }, day(1), database),
+    ).rejects.toThrow()
+  })
+
+  it('records a skipped slot once', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await skipExercise({ sessionId: id, position: 4 }, database)
+    await skipExercise({ sessionId: id, position: 4 }, database)
+    expect((await activePlan(database)).skipped).toEqual([4])
+  })
+})
+
+describe('getHomeStatus (spec AC3, AC5)', () => {
+  it('reports a workout in progress', async () => {
+    const database = await onboard(P1)
+    expect(await getHomeStatus(day(1), database)).toEqual({
+      inProgress: false,
+      deload: false,
+      welcomeBack: false,
+    })
+    await startSession(day(1), database)
+    expect(await getHomeStatus(day(1), database)).toMatchObject({ inProgress: true })
+  })
+})

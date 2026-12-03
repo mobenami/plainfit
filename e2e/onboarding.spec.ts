@@ -432,7 +432,9 @@ test.describe('result and home', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'PlainFit' })).toBeVisible()
     await expect(page.getByText('Beginner Full Body')).toBeVisible()
     await expect(page.getByText('Next workout: Workout A: Push, legs and hips')).toBeVisible()
-    await expect(page.getByRole('button')).toHaveCount(0)
+    // Milestone 3 (workout player spec AC1) adds "Start workout" to home.
+    await expect(page.getByRole('button')).toHaveCount(1)
+    await expect(button(page, 'Start workout')).toBeVisible()
   })
 
   const rows = [
