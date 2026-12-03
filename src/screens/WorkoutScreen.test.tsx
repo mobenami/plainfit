@@ -19,6 +19,7 @@ vi.mock('../data/workoutRepository', async (importOriginal) => {
     logSet: vi.fn(actual.logSet),
     rateExercise: vi.fn(actual.rateExercise),
     endSession: vi.fn(actual.endSession),
+    switchToEasier: vi.fn(actual.switchToEasier),
   }
 })
 
@@ -164,6 +165,16 @@ describe('player: a whole workout (spec AC6-AC17, AC26)', () => {
     expect(screen.getByText('Plank: 20, 12 s')).toBeInTheDocument()
   })
 
+  it('counts the seconds at the moment of Stop, between timer ticks (AC9)', async () => {
+    useTimerClock()
+    const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
+    await click(user, 'Start')
+    advance(12_900)
+    vi.setSystemTime(Date.now() + 200)
+    await click(user, 'Stop')
+    expect(screen.getByRole('spinbutton', { name: 'Seconds held' })).toHaveValue(13)
+  })
+
   it('restarts a seconds set from the start (AC9)', async () => {
     useTimerClock()
     const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
@@ -259,7 +270,72 @@ describe('player: too hard / pain (spec AC18, AC19)', () => {
   })
 })
 
+describe('player: skipping the last exercise (spec AC18, AC23)', () => {
+  /** P1 Workout B with the squat logged and slots 2-5 skipped: Knee Side Plank (level 1) is last. */
+  async function onLastLevelOne(logSquat: boolean) {
+    await seedProgram(P1)
+    await db.userPrograms.toCollection().modify({ nextDayCode: 'B' })
+    const now = new Date()
+    const id = await workoutRepository.startSession(now)
+    if (logSquat) {
+      await workoutRepository.logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, now)
+      await workoutRepository.logSet({ sessionId: id, position: 1, setNumber: 2, result: 9 }, now)
+      await workoutRepository.rateExercise({ sessionId: id, position: 1, rating: 'good' })
+    } else {
+      await workoutRepository.skipExercise({ sessionId: id, position: 1 })
+    }
+    for (const position of [2, 3, 4, 5]) await workoutRepository.skipExercise({ sessionId: id, position })
+    const rendered = renderRoute('/workout')
+    expect(await heading('Knee Side Plank')).toBeInTheDocument()
+    await click(rendered.user, 'Too hard / pain')
+    return rendered
+  }
+
+  it('ends the workout and shows the summary', async () => {
+    const { user, router } = await onLastLevelOne(true)
+    await user.click(screen.getByRole('button', { name: 'Skip exercise' }))
+    expect(await heading('Workout done')).toBeInTheDocument()
+    expect(path(router)).toBe('/workout/summary')
+    expect(screen.getByText('Bodyweight Squat: 9, 9 reps')).toBeInTheDocument()
+  })
+
+  it('discards the workout and goes home when nothing was logged', async () => {
+    const { user, router } = await onLastLevelOne(false)
+    await user.click(screen.getByRole('button', { name: 'Skip exercise' }))
+    expect(await screen.findByRole('button', { name: 'Start workout' })).toBeInTheDocument()
+    expect(path(router)).toBe('/')
+    expect(await db.workoutSessions.count()).toBe(0)
+  })
+
+  it('shows the workout error and a "Finish workout" retry when ending fails', async () => {
+    const { user } = await onLastLevelOne(true)
+    vi.mocked(workoutRepository.endSession).mockRejectedValueOnce(new Error('disk full'))
+    await user.click(screen.getByRole('button', { name: 'Skip exercise' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't save your workout on this device. Try again.",
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Workout B: Push, legs and core' })).toBeInTheDocument()
+    expect(screen.queryByText(/How did/)).not.toBeInTheDocument()
+    await click(user, 'Finish workout')
+    expect(await heading('Workout done')).toBeInTheDocument()
+  })
+})
+
 describe('player: saving and errors (spec AC21, AC21a)', () => {
+  it('keeps the too-hard dialog open with the error when switching fails, then retries', async () => {
+    const { user } = await openWith(P1, 'A', [1])
+    vi.mocked(workoutRepository.switchToEasier).mockRejectedValueOnce(new Error('disk full'))
+    await click(user, 'Too hard / pain')
+    const dialog = screen.getByRole('dialog', { name: 'Switch to an easier variant?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Switch to easier' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      "Couldn't save your workout on this device. Try again.",
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Knee Push-up' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Switch to easier' }))
+    expect(await heading('Incline Push-up')).toBeInTheDocument()
+  })
+
   it('keeps the value and retries when a set fails to save', async () => {
     const { user } = await startFromHome(P1)
     vi.mocked(workoutRepository.logSet).mockRejectedValueOnce(new Error('disk full'))

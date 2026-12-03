@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useFetcher, useLoaderData } from 'react-router'
 import type { WorkoutActionData, WorkoutData, WorkoutIntent } from '../app/workoutRoute'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { exerciseAt, exerciseBySlug, slotAt } from '../data/catalog'
+import { catalog, exerciseAt, exerciseBySlug, slotAt } from '../data/catalog'
+import { workoutLabel } from '../domain/program'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playTone, vibrate } from '../platform/feedback'
 import { currentStep, isLastSlot, type Rating, type SessionPlanEntry } from '../domain/workout'
+import { FinishStep } from './workout/FinishStep'
 import { RatingStep } from './workout/RatingStep'
 import { RestStep } from './workout/RestStep'
 import { SetStep } from './workout/SetStep'
@@ -195,9 +197,21 @@ export function WorkoutScreen() {
     )
   }
 
-  // The rating step. "done" only happens if ending failed after the last
-  // rating was saved: show that rating again so "Finish workout" can retry.
-  const position = step.kind === 'rating' ? step.position : (plan.at(-1)?.position ?? 0)
+  if (step.kind === 'done') {
+    const day = catalog.programDays.find(
+      (d) => d.programSlug === session.programSlug && d.dayCode === session.dayCode,
+    )
+    return (
+      <FinishStep
+        workoutLabel={day ? workoutLabel(day.dayCode, day.name) : 'Workout'}
+        busy={busy}
+        saveFailed={failed === 'rate' || failed === 'skip' || failed === 'end'}
+        onFinish={() => submit({}, { intent: 'end' })}
+      />
+    )
+  }
+
+  const { position } = step
   const entry = entryAt(position)
   const last = isLast(position)
   return (

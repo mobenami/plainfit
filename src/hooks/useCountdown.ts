@@ -61,11 +61,14 @@ export function useCountdown(durationSec: number, onFinish?: () => void) {
     setStatus('running')
   }, [])
 
-  const stop = useCallback(() => {
-    if (status !== 'running') return
-    setFrozenAt(Date.now())
+  /** Stops early. Returns the milliseconds run at the moment of the tap (0 if not running). */
+  const stop = useCallback((): number => {
+    if (status !== 'running' || startedAt === null) return 0
+    const t = Date.now()
+    setFrozenAt(t)
     setStatus('stopped')
-  }, [status])
+    return t - startedAt
+  }, [status, startedAt])
 
   const addSeconds = useCallback(
     (seconds: number) => {

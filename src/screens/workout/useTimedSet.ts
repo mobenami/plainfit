@@ -39,10 +39,9 @@ export function useTimedSet(target: number, perSide: boolean, onCue: () => void)
     setPhase('running')
   }
   const stop = () => {
-    // Whole seconds done: target − remaining (remaining rounds up), so 12.6 s → 12.
-    const seconds = target - countdown.remaining
-    countdown.stop()
-    finish(seconds)
+    // Whole seconds done at the tap, not at the last tick: 12.6 s → 12, 13.1 s → 13.
+    const elapsedMs = countdown.stop()
+    finish(Math.min(target, Math.floor(elapsedMs / 1000)))
   }
   const restart = () => {
     setSide('left')

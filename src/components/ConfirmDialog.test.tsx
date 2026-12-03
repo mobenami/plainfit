@@ -4,7 +4,15 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmDialog } from './ConfirmDialog'
 
-function Harness({ onConfirm = vi.fn(), error = null }: { onConfirm?: () => void; error?: string | null }) {
+function Harness({
+  onConfirm = vi.fn(),
+  error = null,
+  busy = false,
+}: {
+  onConfirm?: () => void
+  error?: string | null
+  busy?: boolean
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -18,6 +26,7 @@ function Harness({ onConfirm = vi.fn(), error = null }: { onConfirm?: () => void
           cancelLabel="Keep going"
           confirmVariant="danger"
           error={error}
+          busy={busy}
           onConfirm={onConfirm}
           onCancel={() => setOpen(false)}
         >
@@ -61,5 +70,23 @@ describe('ConfirmDialog', () => {
     await user.click(screen.getByRole('button', { name: 'End workout' }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your workout")
+  })
+
+  it('makes the page behind it inert while open', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    expect(container).toHaveAttribute('inert')
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('inert')
+    await user.keyboard('{Escape}')
+    expect(container).not.toHaveAttribute('inert')
+  })
+
+  it('ignores Escape while the confirm action is busy', async () => {
+    const user = userEvent.setup()
+    render(<Harness busy />)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'End workout?' })).toBeInTheDocument()
   })
 })

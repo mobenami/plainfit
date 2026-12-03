@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import styles from './ConfirmDialog.module.css'
 
@@ -18,8 +19,10 @@ interface ConfirmDialogProps {
 }
 
 /**
- * A modal confirmation. Focus starts on the safe option, Escape cancels, and
- * focus returns to the control that opened it. Render it only while open.
+ * A modal confirmation. It renders at the end of <body> and makes everything
+ * else `inert`, so focus and taps stay inside. Focus starts on the safe
+ * option, Escape cancels (not while busy), and focus returns to the control
+ * that opened it. Render it only while open.
  */
 export function ConfirmDialog({
   title,
@@ -35,25 +38,36 @@ export function ConfirmDialog({
   const titleId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const onCancelRef = useRef(onCancel)
+  const busyRef = useRef(busy)
+  const [host] = useState(() => document.createElement('div'))
 
   useEffect(() => {
     onCancelRef.current = onCancel
+    busyRef.current = busy
   })
 
   useEffect(() => {
+    // Remember the opener before the page goes inert (which would blur it).
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    document.body.append(host)
+    const background = [...document.body.children].filter(
+      (el) => el !== host && !el.hasAttribute('inert'),
+    )
+    for (const el of background) el.setAttribute('inert', '')
     cancelRef.current?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancelRef.current()
+      if (event.key === 'Escape' && !busyRef.current) onCancelRef.current()
     }
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
+      for (const el of background) el.removeAttribute('inert')
+      host.remove()
       opener?.focus()
     }
-  }, [])
+  }, [host])
 
-  return (
+  return createPortal(
     <div className={styles.backdrop}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={styles.dialog}>
         <h2 id={titleId} className={styles.title}>
@@ -74,6 +88,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   )
 }

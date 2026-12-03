@@ -140,4 +140,16 @@ describe('useCountdown (spec AC13, AC14, AC18a)', () => {
     act(() => result.current.restart())
     expect(result.current.remaining).toBe(60)
   })
+
+  it('returns the time run at the moment of stop, between ticks', () => {
+    const { result } = setup()
+    act(() => result.current.start())
+    advance(12_900)
+    vi.setSystemTime(Date.now() + 200)
+    let elapsed = 0
+    act(() => {
+      elapsed = result.current.stop()
+    })
+    expect(elapsed).toBe(13_100)
+  })
 })
