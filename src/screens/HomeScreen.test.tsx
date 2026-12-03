@@ -8,7 +8,7 @@ describe('HomeScreen (spec AC30)', () => {
     renderRoute('/')
     expect(await screen.findByRole('heading', { level: 1, name: 'PlainFit' })).toBeInTheDocument()
     expect(screen.getByText('Intermediate Full Body')).toBeInTheDocument()
-    expect(screen.getByText('Next workout: Full Body A')).toBeInTheDocument()
+    expect(screen.getByText('Next workout: Workout A: Push, legs and hips')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

@@ -17,7 +17,16 @@ describe('PlacementResultScreen (spec AC26–AC29)', () => {
     expect(screen.getByText('Squats in 60 s: 25')).toBeInTheDocument()
     expect(screen.getByText('Plank: 40 s')).toBeInTheDocument()
 
-    const dayA = screen.getByRole('region', { name: 'Full Body A' })
+    const rotation = screen.getByText(
+      'You alternate the two workouts: A, B, A one week, then B, A, B the next.',
+    )
+    expect(screen.queryByText(/Full Body [AB]/)).not.toBeInTheDocument()
+
+    const dayA = screen.getByRole('region', { name: 'Workout A: Push, legs and hips' })
+    // The line sits between the results and the workout lists (workout names spec AC5).
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(screen.getByText('Plank: 40 s').compareDocumentPosition(rotation) & following).toBeTruthy()
+    expect(rotation.compareDocumentPosition(dayA) & following).toBeTruthy()
     expect(within(dayA).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Bodyweight Squat',
       'Knee Push-up',
@@ -25,7 +34,7 @@ describe('PlacementResultScreen (spec AC26–AC29)', () => {
       'Superman',
       'Plank',
     ])
-    const dayB = screen.getByRole('region', { name: 'Full Body B' })
+    const dayB = screen.getByRole('region', { name: 'Workout B: Push, legs and core' })
     expect(within(dayB).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Bodyweight Squat',
       'Knee Push-up',
@@ -36,8 +45,17 @@ describe('PlacementResultScreen (spec AC26–AC29)', () => {
     ])
 
     await user.click(screen.getByRole('button', { name: 'Go to home' }))
-    expect(await screen.findByText('Next workout: Full Body A')).toBeInTheDocument()
+    expect(await screen.findByText('Next workout: Workout A: Push, legs and hips')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('names the intermediate workouts (workout names spec AC4)', async () => {
+    await seedProgram({ pushUpsMax: 10, squats60s: 30, plankSec: 60 })
+    renderRoute('/onboarding/result')
+    expect(
+      await screen.findByRole('region', { name: 'Workout A: Push, legs and hips' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Workout B: Shoulders, legs and core' })).toBeInTheDocument()
   })
 
   it('shows the minutes of the assigned program', async () => {

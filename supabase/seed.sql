@@ -87,9 +87,9 @@ insert into programs (slug, name, level, days_per_week, est_minutes, description
 ('advanced_3x',     'Advanced Full Body',     'advanced',     3, 40, '3-4 sets of hard variants, 90-120 s rest, conditioning finisher.');
 
 insert into program_days (program_slug, day_code, name) values
-('beginner_3x',     'A', 'Full Body A'), ('beginner_3x',     'B', 'Full Body B'),
-('intermediate_3x', 'A', 'Full Body A'), ('intermediate_3x', 'B', 'Full Body B'),
-('advanced_3x',     'A', 'Full Body A'), ('advanced_3x',     'B', 'Full Body B');
+('beginner_3x',     'A', 'Push, legs and hips'), ('beginner_3x',     'B', 'Push, legs and core'),
+('intermediate_3x', 'A', 'Push, legs and hips'), ('intermediate_3x', 'B', 'Shoulders, legs and core'),
+('advanced_3x',     'A', 'Push, legs and hips'), ('advanced_3x',     'B', 'Shoulders, legs and core');
 
 insert into program_slots
   (program_slug, day_code, position, chain, default_level, sets, target_min, target_max, rest_sec, is_finisher) values

@@ -25,10 +25,13 @@ export function PlacementResultScreen() {
         <li>Squats in 60 s: {placementResult.squats60s}</li>
         <li>Plank: {placementResult.plankSec} s</li>
       </ul>
+      <p className={styles.rotation}>
+        You alternate the two workouts: A, B, A one week, then B, A, B the next.
+      </p>
       {days.map((day) => (
         <section key={day.dayCode} className={styles.card} aria-labelledby={`day-${day.dayCode}`}>
           <h3 id={`day-${day.dayCode}`} className={styles.dayName}>
-            {day.dayName}
+            {day.label}
           </h3>
           <ol className={styles.exercises}>
             {day.exercises.map((exercise) => (

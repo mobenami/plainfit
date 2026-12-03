@@ -168,7 +168,7 @@ test.describe('first run and routing', () => {
     for (const path of ['/onboarding', '/onboarding/push-ups', '/onboarding/squats', '/onboarding/plank']) {
       await page.goto(path)
       await expect(page).toHaveURL(/\/$/)
-      await expect(page.getByText('Next workout: Full Body A')).toBeVisible()
+      await expect(page.getByText('Next workout: Workout A: Push, legs and hips')).toBeVisible()
     }
   })
 
@@ -407,14 +407,14 @@ test.describe('result and home', () => {
     await expect(page.getByText('Push-ups: 3')).toBeVisible()
     await expect(page.getByText('Squats in 60 s: 25')).toBeVisible()
     await expect(page.getByText('Plank: 40 s')).toBeVisible()
-    expect(await dayList(page, 'Full Body A')).toEqual([
+    expect(await dayList(page, 'Workout A: Push, legs and hips')).toEqual([
       'Bodyweight Squat',
       'Knee Push-up',
       'Glute Bridge',
       'Superman',
       'Plank',
     ])
-    expect(await dayList(page, 'Full Body B')).toEqual([
+    expect(await dayList(page, 'Workout B: Push, legs and core')).toEqual([
       'Bodyweight Squat',
       'Knee Push-up',
       'Calf Raise',
@@ -431,7 +431,7 @@ test.describe('result and home', () => {
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByRole('heading', { level: 1, name: 'PlainFit' })).toBeVisible()
     await expect(page.getByText('Beginner Full Body')).toBeVisible()
-    await expect(page.getByText('Next workout: Full Body A')).toBeVisible()
+    await expect(page.getByText('Next workout: Workout A: Push, legs and hips')).toBeVisible()
     await expect(page.getByRole('button')).toHaveCount(0)
   })
 
@@ -469,7 +469,7 @@ test.describe('result and home', () => {
       await onboard(page, row.input[0], row.input[1], row.input[2])
       await expect(page.getByText(row.program)).toBeVisible()
       await expect(page.getByText(`3 days a week · about ${row.minutes} min`)).toBeVisible()
-      expect(await dayList(page, 'Full Body A')).toEqual([...row.dayA])
+      expect(await dayList(page, 'Workout A: Push, legs and hips')).toEqual([...row.dayA])
     })
   }
 
@@ -480,7 +480,7 @@ test.describe('result and home', () => {
     await second.goto('/')
     await expect(second).toHaveURL(/\/$/)
     await expect(second.getByText('Intermediate Full Body')).toBeVisible()
-    await expect(second.getByText('Next workout: Full Body A')).toBeVisible()
+    await expect(second.getByText('Next workout: Workout A: Push, legs and hips')).toBeVisible()
   })
 })
 
@@ -498,7 +498,7 @@ test.describe('offline', () => {
     await expect(page).toHaveURL(/\/onboarding$/)
     await onboard(page, 3, 25, 40)
     await expect(page.getByText('Beginner Full Body')).toBeVisible()
-    expect(await dayList(page, 'Full Body A')).toEqual([
+    expect(await dayList(page, 'Workout A: Push, legs and hips')).toEqual([
       'Bodyweight Squat',
       'Knee Push-up',
       'Glute Bridge',
@@ -517,6 +517,6 @@ test.describe('offline', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByText('Intermediate Full Body')).toBeVisible()
-    await expect(page.getByText('Next workout: Full Body A')).toBeVisible()
+    await expect(page.getByText('Next workout: Workout A: Push, legs and hips')).toBeVisible()
   })
 })
