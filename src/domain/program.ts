@@ -5,8 +5,14 @@ import type { ChainLevel } from './placement'
 
 export interface DayPlan {
   dayCode: string
-  dayName: string
+  /** "Workout A: Push, legs and hips". Use this, not the bare catalog name. */
+  label: string
   exercises: Exercise[]
+}
+
+/** The label shown for a workout day: "Workout <code>: <name>". */
+export function workoutLabel(dayCode: string, dayName: string): string {
+  return `Workout ${dayCode}: ${dayName}`
 }
 
 export function dayExercises(
@@ -27,6 +33,6 @@ export function dayExercises(
         if (!exercise) throw new Error(`No exercise for chain ${slot.chain} at level ${level}`)
         return exercise
       })
-    return { dayCode: day.dayCode, dayName: day.name, exercises }
+    return { dayCode: day.dayCode, label: workoutLabel(day.dayCode, day.name), exercises }
   })
 }

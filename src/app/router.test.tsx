@@ -59,7 +59,7 @@ describe('routing with a saved program', () => {
     async (start) => {
       await seedProgram({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })
       const { router } = renderRoute(start)
-      await screen.findByText('Next workout: Full Body A')
+      await screen.findByText('Next workout: Workout A: Push, legs and hips')
       expect(path(router)).toBe('/')
     },
   )
@@ -87,7 +87,7 @@ describe('full onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'See my program' }))
     expect(await screen.findByRole('heading', { name: 'Intermediate Full Body' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Go to home' }))
-    expect(await screen.findByText('Next workout: Full Body A')).toBeInTheDocument()
+    expect(await screen.findByText('Next workout: Workout A: Push, legs and hips')).toBeInTheDocument()
     expect(path(router)).toBe('/')
 
     const saved = await getSavedProgram()

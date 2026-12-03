@@ -401,32 +401,32 @@
     {
       "programSlug": "beginner_3x",
       "dayCode": "A",
-      "name": "Full Body A"
+      "name": "Push, legs and hips"
     },
     {
       "programSlug": "beginner_3x",
       "dayCode": "B",
-      "name": "Full Body B"
+      "name": "Push, legs and core"
     },
     {
       "programSlug": "intermediate_3x",
       "dayCode": "A",
-      "name": "Full Body A"
+      "name": "Push, legs and hips"
     },
     {
       "programSlug": "intermediate_3x",
       "dayCode": "B",
-      "name": "Full Body B"
+      "name": "Shoulders, legs and core"
     },
     {
       "programSlug": "advanced_3x",
       "dayCode": "A",
-      "name": "Full Body A"
+      "name": "Push, legs and hips"
     },
     {
       "programSlug": "advanced_3x",
       "dayCode": "B",
-      "name": "Full Body B"
+      "name": "Shoulders, legs and core"
     }
   ],
   "programSlots": [

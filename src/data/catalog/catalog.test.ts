@@ -28,6 +28,21 @@ describe('bundled catalog', () => {
     ).toMatchObject({ maxResult: null, startLevel: 7 })
   })
 
+  it('names each workout by what it trains (workout names spec AC1, AC9)', () => {
+    const names = Object.fromEntries(
+      catalog.programDays.map((d) => [`${d.programSlug} ${d.dayCode}`, d.name]),
+    )
+    expect(names).toEqual({
+      'beginner_3x A': 'Push, legs and hips',
+      'beginner_3x B': 'Push, legs and core',
+      'intermediate_3x A': 'Push, legs and hips',
+      'intermediate_3x B': 'Shoulders, legs and core',
+      'advanced_3x A': 'Push, legs and hips',
+      'advanced_3x B': 'Shoulders, legs and core',
+    })
+    expect(catalog.programDays.some((d) => d.name.startsWith('Full Body'))).toBe(false)
+  })
+
   it('looks exercises up by chain and level, and throws for unknown ones', () => {
     expect(exerciseAt('plank', 2).name).toBe('Plank')
     expect(() => exerciseAt('plank', 9)).toThrow()

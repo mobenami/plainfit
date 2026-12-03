@@ -2,12 +2,13 @@ import { redirect, type ActionFunctionArgs } from 'react-router'
 import { catalog } from '../data/catalog'
 import { getSavedProgram, saveOnboarding, type SavedProgram } from '../data/onboardingRepository'
 import { assignProgram } from '../domain/placement'
-import { dayExercises, type DayPlan } from '../domain/program'
+import { dayExercises, workoutLabel, type DayPlan } from '../domain/program'
 import { parsePlacementForm } from './parsePlacementForm'
 
 export interface HomeData {
   programName: string
-  nextDayName: string
+  /** "Workout A: Push, legs and hips" */
+  nextWorkout: string
 }
 
 export async function homeLoader(): Promise<HomeData | Response> {
@@ -17,7 +18,7 @@ export async function homeLoader(): Promise<HomeData | Response> {
     (d) => d.programSlug === saved.program.slug && d.dayCode === saved.nextDayCode,
   )
   if (!day) throw new Error(`Day ${saved.nextDayCode} missing for ${saved.program.slug}`)
-  return { programName: saved.program.name, nextDayName: day.name }
+  return { programName: saved.program.name, nextWorkout: workoutLabel(day.dayCode, day.name) }
 }
 
 /** Onboarding steps are only for users without a saved program. */

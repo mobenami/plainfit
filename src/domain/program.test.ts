@@ -1,22 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import { assignProgram } from './placement'
-import { dayExercises } from './program'
+import { dayExercises, workoutLabel } from './program'
 
 const names = (results: { pushUpsMax: number; squats60s: number; plankSec: number }) => {
   const { programSlug, chainLevels } = assignProgram(results, catalog)
   return dayExercises(programSlug, chainLevels, catalog).map((d) => [
-    d.dayName,
+    d.label,
     d.exercises.map((e) => e.name),
   ])
 }
 
+describe('workoutLabel', () => {
+  it.each([
+    ['A', 'Push, legs and hips', 'Workout A: Push, legs and hips'],
+    ['B', 'Shoulders, legs and core', 'Workout B: Shoulders, legs and core'],
+  ])('%s + %s → %s', (code, name, label) => {
+    expect(workoutLabel(code, name)).toBe(label)
+  })
+})
+
 describe('dayExercises', () => {
   it('lists each day in slot order at the starting levels (spec AC28)', () => {
     expect(names({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })).toEqual([
-      ['Full Body A', ['Bodyweight Squat', 'Knee Push-up', 'Glute Bridge', 'Superman', 'Plank']],
+      ['Workout A: Push, legs and hips', ['Bodyweight Squat', 'Knee Push-up', 'Glute Bridge', 'Superman', 'Plank']],
       [
-        'Full Body B',
+        'Workout B: Push, legs and core',
         ['Bodyweight Squat', 'Knee Push-up', 'Calf Raise', 'Superman', 'Dead Bug', 'Knee Side Plank'],
       ],
     ])
@@ -25,7 +34,7 @@ describe('dayExercises', () => {
   it('resolves an advanced program, finishers included', () => {
     expect(names({ pushUpsMax: 25, squats60s: 45, plankSec: 90 })).toEqual([
       [
-        'Full Body A',
+        'Workout A: Push, legs and hips',
         [
           'Decline Push-up',
           'Bulgarian Split Squat',
@@ -36,7 +45,7 @@ describe('dayExercises', () => {
         ],
       ],
       [
-        'Full Body B',
+        'Workout B: Shoulders, legs and core',
         [
           'Elevated Pike Push-up',
           'Bulgarian Split Squat',
