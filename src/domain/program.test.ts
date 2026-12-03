@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import { assignProgram } from './placement'
-import { dayExercises, workoutLabel } from './program'
+import { dayExercises, dayLabel, workoutLabel } from './program'
 
 const names = (results: { pushUpsMax: number; squats60s: number; plankSec: number }) => {
   const { programSlug, chainLevels } = assignProgram(results, catalog)
@@ -69,5 +69,16 @@ describe('dayExercises', () => {
       'Superman',
       'Knee Plank',
     ])
+  })
+})
+
+describe('dayLabel (history spec AC8, AC12, AC14)', () => {
+  it('labels a stored workout by its program and day', () => {
+    expect(dayLabel('beginner_3x', 'B', catalog)).toBe('Workout B: Push, legs and core')
+    expect(dayLabel('intermediate_3x', 'B', catalog)).toBe('Workout B: Shoulders, legs and core')
+  })
+
+  it('throws for a day the catalog does not have', () => {
+    expect(() => dayLabel('beginner_3x', 'C', catalog)).toThrow('Day C missing for beginner_3x')
   })
 })

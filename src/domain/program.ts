@@ -15,6 +15,13 @@ export function workoutLabel(dayCode: string, dayName: string): string {
   return `Workout ${dayCode}: ${dayName}`
 }
 
+/** The label of a stored workout's day, e.g. "Workout A: Push, legs and hips". */
+export function dayLabel(programSlug: string, dayCode: string, catalog: Catalog): string {
+  const day = catalog.programDays.find((d) => d.programSlug === programSlug && d.dayCode === dayCode)
+  if (!day) throw new Error(`Day ${dayCode} missing for ${programSlug}`)
+  return workoutLabel(day.dayCode, day.name)
+}
+
 export function dayExercises(
   programSlug: string,
   chainLevels: ChainLevel[],

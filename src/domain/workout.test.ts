@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { catalog } from '../data/catalog'
 import {
   currentStep,
   formatAmount,
+  formatSummaryLines,
   isLastSlot,
   nextDayCode,
   summaryLines,
@@ -98,6 +100,38 @@ describe('summaryLines (spec AC26)', () => {
       { exerciseSlug: 'knee_push_up', results: [4] },
       { exerciseSlug: 'incline_push_up', results: [6] },
     ])
+  })
+})
+
+describe('formatSummaryLines (history spec AC8, AC14)', () => {
+  it('writes each line with its unit, one per variant for a switched slot', () => {
+    const sets = [set(1, 1, 9), set(1, 2, 8), set(2, 1, 4), set(2, 2, 6, null, 'incline_push_up')]
+    expect(formatSummaryLines(plan, sets, catalog)).toEqual([
+      'Bodyweight Squat: 9, 8 reps',
+      'Knee Push-up: 4 reps',
+      'Incline Push-up: 6 reps',
+    ])
+  })
+
+  it('uses "reps each side", "s" and "s each side"', () => {
+    const timed: SessionPlanEntry[] = [
+      { position: 1, chain: 'squat', exerciseSlug: 'split_squat', baseSets: 1, sets: 1, target: 12 },
+      { position: 2, chain: 'plank', exerciseSlug: 'plank', baseSets: 1, sets: 1, target: 20 },
+      { position: 3, chain: 'side_plank', exerciseSlug: 'side_plank', baseSets: 1, sets: 1, target: 20 },
+    ]
+    const sets = [1, 2, 3].map((position) => ({
+      ...set(position, 1, 20),
+      exerciseSlug: timed[position - 1]?.exerciseSlug ?? '',
+    }))
+    expect(formatSummaryLines(timed, sets, catalog)).toEqual([
+      'Split Squat: 20 reps each side',
+      'Plank: 20 s',
+      'Side Plank: 20 s each side',
+    ])
+  })
+
+  it('returns no lines without sets', () => {
+    expect(formatSummaryLines(plan, [], catalog)).toEqual([])
   })
 })
 

@@ -8,6 +8,8 @@ export interface SavedProgram {
   placementResult: PlacementResults
   chainLevels: ChainLevel[]
   nextDayCode: string
+  /** When the program was assigned: week 1 of its program weeks. */
+  startedAt: string
 }
 
 /**
@@ -70,6 +72,7 @@ export async function getSavedProgram(
         },
         chainLevels: levels.map(({ chain, level }) => ({ chain, level })),
         nextDayCode: userProgram.nextDayCode,
+        startedAt: userProgram.startedAt,
       }
     },
   )

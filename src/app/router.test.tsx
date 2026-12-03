@@ -46,6 +46,15 @@ describe('routing without a saved program', () => {
     },
   )
 
+  it.each(['/history', `/history/${crypto.randomUUID()}`])(
+    'redirects %s to onboarding without a program (history spec AC20)',
+    async (start) => {
+      const { router } = renderRoute(start)
+      await screen.findByRole('button', { name: 'Start placement test' })
+      expect(path(router)).toBe('/onboarding')
+    },
+  )
+
   it('shows the push-ups step at 0 on a direct open (spec AC8)', async () => {
     const { router } = renderRoute('/onboarding/push-ups')
     expect(await screen.findByRole('spinbutton', { name: 'Push-ups done' })).toHaveValue(0)
@@ -131,8 +140,8 @@ describe('load errors', () => {
     expect(screen.queryByText(/InvalidStateError/)).not.toBeInTheDocument()
   })
 
-  it.each(['/workout', '/workout/summary'])(
-    'shows the load error on %s (workout spec UI contract)',
+  it.each(['/workout', '/workout/summary', '/history', `/history/${crypto.randomUUID()}`])(
+    'shows the load error on %s (workout and history spec UI contracts)',
     async (start) => {
       vi.mocked(getSavedProgram).mockRejectedValueOnce(new Error('InvalidStateError: db closed'))
       renderRoute(start)

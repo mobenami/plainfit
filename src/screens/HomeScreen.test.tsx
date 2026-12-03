@@ -1,10 +1,10 @@
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as workoutRepository from '../data/workoutRepository'
 import { unlockAudio } from '../platform/feedback'
 import { renderRoute, seedProgram } from '../test/renderRoute'
 
-const { endSession, logSet, startSession } = workoutRepository
+const { endSession, logSet, rateExercise, startSession, switchToEasier } = workoutRepository
 
 vi.mock('../platform/feedback', () => ({
   playTone: vi.fn(),
@@ -94,5 +94,108 @@ describe('HomeScreen', () => {
     expect(router.state.location.pathname).toBe('/')
     await user.click(screen.getByRole('button', { name: 'Start workout' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Push-up' })).toBeInTheDocument()
+  })
+})
+
+// History spec: full home. seedProgram assigns the program on Dec 3, so week 1 is Dec 3-9.
+const P1 = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
+const at = (day: number, hour = 12) => new Date(Date.UTC(2026, 11, day, hour))
+
+/** Logs `results` per slot position in order, rates each slot Good, and ends the workout. */
+async function playAndEnd(day: number, results: Record<number, number[]>) {
+  const now = at(day)
+  const id = await startSession(now)
+  for (const [position, values] of Object.entries(results)) {
+    for (const [i, result] of values.entries()) {
+      await logSet({ sessionId: id, position: Number(position), setNumber: i + 1, result }, now)
+    }
+    await rateExercise({ sessionId: id, position: Number(position), rating: 'good' })
+  }
+  await endSession(id, now)
+  return id
+}
+
+/** Switches Knee Push-up to easier with no sets logged, then ends: a kept empty workout. */
+async function endEmptyAfterTooHard(day: number) {
+  const id = await startSession(at(day))
+  await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, at(day))
+  await endSession(id, at(day))
+}
+
+const exerciseItems = () =>
+  within(screen.getByRole('list', { name: 'Next workout exercises' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent)
+
+describe('HomeScreen: full home (history spec)', () => {
+  it('shows the empty state, the next workout list and the History link (AC1, AC4, AC10, AC11)', async () => {
+    await seedProgram(P1)
+    fakeToday('2026-12-03T12:00:00.000Z')
+    renderRoute('/')
+    expect(await screen.findByText('0 of 3 this week')).toBeInTheDocument()
+    expect(exerciseItems()).toEqual(['Bodyweight Squat', 'Knee Push-up', 'Glute Bridge', 'Superman', 'Plank'])
+    expect(screen.getByText('No workouts yet. Start your first one.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Last workout' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history')
+    expect(screen.getByRole('button', { name: 'Start workout' })).toBeInTheDocument()
+  })
+
+  it('counts the streak from counted workouts only (AC1-AC3, AC7)', async () => {
+    await seedProgram(P1)
+    await playAndEnd(3, { 1: [9] })
+    await playAndEnd(5, { 1: [9] })
+    await playAndEnd(7, { 1: [9] })
+    await endEmptyAfterTooHard(7)
+    await startSession(at(8))
+    fakeToday('2026-12-08T12:00:00.000Z')
+    renderRoute('/')
+    expect(await screen.findByText('1-week streak · 3 of 3 this week')).toBeInTheDocument()
+    expect(screen.getByText('Workout in progress')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Next workout exercises' })).toBeInTheDocument()
+  })
+
+  it('shows the last workout and tags a new variant after a level up (AC5, AC8)', async () => {
+    await seedProgram(P1)
+    const id = await playAndEnd(3, { 1: [9, 9], 2: [10, 10] })
+    fakeToday('2026-12-04T12:00:00.000Z')
+    const { router, user } = renderRoute('/')
+    expect(await screen.findByRole('heading', { level: 2, name: 'Last workout' })).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Workout A: Push, legs and hips · Dec 3' })
+    expect(link).toHaveAttribute('href', `/history/${id}`)
+    expect(screen.getByText('Bodyweight Squat: 9, 9 reps')).toBeInTheDocument()
+    expect(screen.getByText('Knee Push-up: 10, 10 reps')).toBeInTheDocument()
+    expect(screen.getByText('1 of 3 this week')).toBeInTheDocument()
+    expect(exerciseItems()).toEqual([
+      'Bodyweight Squat',
+      'Push-up New',
+      'Calf Raise',
+      'Superman',
+      'Dead Bug',
+      'Knee Side Plank',
+    ])
+    await user.click(link)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout A: Push, legs and hips' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/history/${id}`)
+  })
+
+  it('drops the "New" tag once the variant is logged (AC5)', async () => {
+    await seedProgram(P1)
+    await playAndEnd(3, { 1: [9, 9], 2: [10, 10] })
+    await playAndEnd(5, { 1: [9, 9], 2: [6] })
+    fakeToday('2026-12-06T12:00:00.000Z')
+    renderRoute('/')
+    await screen.findByRole('list', { name: 'Next workout exercises' })
+    expect(exerciseItems()).toContain('Push-up')
+    expect(exerciseItems()).not.toContain('Push-up New')
+  })
+
+  it('shows "No sets logged." for a kept empty workout, and tags its easier variant (AC6, AC8)', async () => {
+    await seedProgram(P1)
+    await endEmptyAfterTooHard(3)
+    fakeToday('2026-12-03T18:00:00.000Z')
+    renderRoute('/')
+    expect(await screen.findByText('No sets logged.')).toBeInTheDocument()
+    expect(screen.getByText('0 of 3 this week')).toBeInTheDocument()
+    expect(exerciseItems()).toContain('Incline Push-up New')
   })
 })

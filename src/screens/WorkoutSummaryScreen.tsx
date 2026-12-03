@@ -3,11 +3,12 @@ import { useLoaderData, useNavigate } from 'react-router'
 import type { SummaryData } from '../app/workoutRoute'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
-import { catalog, exerciseBySlug } from '../data/catalog'
+import { WorkoutLines } from '../components/WorkoutLines'
+import { catalog } from '../data/catalog'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { vibrate } from '../platform/feedback'
 import { workoutLabel } from '../domain/program'
-import { formatUnit, summaryLines } from '../domain/workout'
+import { formatSummaryLines } from '../domain/workout'
 import { LevelChangeCard } from './summary/LevelChangeCard'
 import styles from './WorkoutSummaryScreen.module.css'
 
@@ -28,23 +29,13 @@ export function WorkoutSummaryScreen() {
   const day = catalog.programDays.find(
     (d) => d.programSlug === session.programSlug && d.dayCode === session.dayCode,
   )
-  const lines = summaryLines(session.plan, sets)
+  const lines = formatSummaryLines(session.plan, sets, catalog)
 
   return (
     <Screen actions={<Button onClick={() => navigate('/', { replace: true })}>Done</Button>}>
       <h1 className={styles.title}>Workout done</h1>
       {day && <p className={styles.muted}>{workoutLabel(day.dayCode, day.name)}</p>}
-      {lines.length === 0 && <p className={styles.muted}>No sets logged.</p>}
-      <ul className={styles.list}>
-        {lines.map((line) => {
-          const exercise = exerciseBySlug(line.exerciseSlug)
-          return (
-            <li key={line.exerciseSlug}>
-              {exercise.name}: {line.results.join(', ')} {formatUnit(exercise.measure, exercise.perSide)}
-            </li>
-          )
-        })}
-      </ul>
+      <WorkoutLines lines={lines} />
       {session.levelChanges.length > 0 && (
         <ul className={styles.cards} aria-label="Level changes">
           {session.levelChanges.map((change, index) => (

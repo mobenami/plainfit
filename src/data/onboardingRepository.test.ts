@@ -42,6 +42,7 @@ describe('onboardingRepository', () => {
     expect(saved?.program.name).toBe('Beginner Full Body')
     expect(saved?.placementResult).toEqual(beginner)
     expect(saved?.nextDayCode).toBe('A')
+    expect(saved?.startedAt).toBe(now.toISOString())
     expect(saved?.chainLevels).toEqual(expect.arrayContaining(assignment.chainLevels))
   })
 
