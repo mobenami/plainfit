@@ -9,9 +9,12 @@ import {
   getActiveSession,
   getLatestEndedSession,
   logSet,
+  rateAndEnd,
   rateExercise,
+  skipAndEnd,
   skipExercise,
   switchToEasier,
+  type EndResult,
 } from '../data/workoutRepository'
 import type { Rating } from '../domain/workout'
 
@@ -70,9 +73,8 @@ function isRating(value: string | null): value is Rating {
   return RATINGS.some((r) => r === value)
 }
 
-/** Ends the workout and leaves the player: summary, or home if nothing was logged. */
-async function end(sessionId: string, now: Date): Promise<Response> {
-  const ended = await endSession(sessionId, now)
+/** Leaves the player after the end: summary, or home if nothing was logged. */
+function leave(ended: EndResult): Response {
   // Replace, so Back from the summary doesn't return to the player.
   return replace(ended === 'deleted' ? '/' : '/workout/summary')
 }
@@ -100,9 +102,11 @@ export async function workoutAction({
       case 'rate': {
         const rating = text(form, 'rating')
         if (!sessionId || position === null || !isRating(rating)) return failed
+        // "Finish workout" on the last exercise rates it and ends the workout, in one transaction.
+        if (text(form, 'finish') === 'yes') {
+          return leave(await rateAndEnd({ sessionId, position, rating }, now))
+        }
         await rateExercise({ sessionId, position, rating })
-        // "Finish workout" on the last exercise rates it and ends the workout.
-        if (text(form, 'finish') === 'yes') return await end(sessionId, now)
         break
       }
       case 'too-hard': {
@@ -113,14 +117,14 @@ export async function workoutAction({
       }
       case 'skip': {
         if (!sessionId || position === null) return failed
+        // Skipping the last exercise ends the workout (spec AC18), in one transaction.
+        if (text(form, 'finish') === 'yes') return leave(await skipAndEnd({ sessionId, position }, now))
         await skipExercise({ sessionId, position })
-        // Skipping the last exercise ends the workout (spec AC18).
-        if (text(form, 'finish') === 'yes') return await end(sessionId, now)
         break
       }
       case 'end': {
         if (!sessionId) return failed
-        return await end(sessionId, now)
+        return leave(await endSession(sessionId, now))
       }
       case 'sound': {
         const value = text(form, 'value')

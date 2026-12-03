@@ -352,6 +352,37 @@ export async function endSession(
   )
 }
 
+const END_TABLES = (database: PlainFitDb) => [
+  database.workoutSessions,
+  database.sets,
+  database.userChainLevels,
+  database.userPrograms,
+]
+
+/** "Finish workout": rates the last exercise and ends the workout in one transaction. */
+export async function rateAndEnd(
+  input: { sessionId: string; position: number; rating: Rating },
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<EndResult> {
+  return database.transaction('rw', END_TABLES(database), async () => {
+    await rateExercise(input, database)
+    return endSession(input.sessionId, now, database)
+  })
+}
+
+/** "Skip exercise" on the last exercise: skips it and ends the workout in one transaction. */
+export async function skipAndEnd(
+  input: { sessionId: string; position: number },
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<EndResult> {
+  return database.transaction('rw', END_TABLES(database), async () => {
+    await skipExercise(input, database)
+    return endSession(input.sessionId, now, database)
+  })
+}
+
 export interface HomeStatus {
   inProgress: boolean
   /** AC38: this week is a deload week. */

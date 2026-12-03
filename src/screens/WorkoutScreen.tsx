@@ -5,7 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { catalog, exerciseAt, exerciseBySlug, slotAt } from '../data/catalog'
 import { workoutLabel } from '../domain/program'
 import { useWakeLock } from '../hooks/useWakeLock'
-import { playTone, vibrate } from '../platform/feedback'
+import { playTone, unlockAudio, vibrate } from '../platform/feedback'
 import { currentStep, isLastSlot, type Rating, type SessionPlanEntry } from '../domain/workout'
 import { FinishStep } from './workout/FinishStep'
 import { RatingStep } from './workout/RatingStep'
@@ -68,6 +68,9 @@ export function WorkoutScreen() {
   const busy = fetcher.state !== 'idle'
   const submit = (fields: Record<string, string | number>, next: Pending) => {
     if (busy) return
+    // Each save tap may lead to a countdown: keep audio unlocked for its tone
+    // (iOS), also after a reload dropped the earlier unlock.
+    unlockAudio()
     setPending(next)
     setFailed(null)
     void fetcher.submit({ ...fields, intent: next.intent, sessionId: session.id }, { method: 'post' })

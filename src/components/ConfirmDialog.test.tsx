@@ -89,4 +89,38 @@ describe('ConfirmDialog', () => {
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog', { name: 'End workout?' })).toBeInTheDocument()
   })
+
+  it('focuses the screen heading when confirming replaced the opener', async () => {
+    function Replacing() {
+      const [step, setStep] = useState(1)
+      const [open, setOpen] = useState(false)
+      return (
+        <main>
+          <h1>Step {step}</h1>
+          <button key={step} type="button" onClick={() => setOpen(true)}>
+            Too hard / pain
+          </button>
+          {open && (
+            <ConfirmDialog
+              title="Switch to an easier variant?"
+              confirmLabel="Switch to easier"
+              cancelLabel="Cancel"
+              onConfirm={() => {
+                setOpen(false)
+                setStep(2)
+              }}
+              onCancel={() => setOpen(false)}
+            >
+              <p>Next: Incline Push-up.</p>
+            </ConfirmDialog>
+          )}
+        </main>
+      )
+    }
+    const user = userEvent.setup()
+    render(<Replacing />)
+    await user.click(screen.getByRole('button', { name: 'Too hard / pain' }))
+    await user.click(screen.getByRole('button', { name: 'Switch to easier' }))
+    expect(screen.getByRole('heading', { name: 'Step 2' })).toHaveFocus()
+  })
 })

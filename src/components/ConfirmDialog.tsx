@@ -22,7 +22,8 @@ interface ConfirmDialogProps {
  * A modal confirmation. It renders at the end of <body> and makes everything
  * else `inert`, so focus and taps stay inside. Focus starts on the safe
  * option, Escape cancels (not while busy), and focus returns to the control
- * that opened it. Render it only while open.
+ * that opened it, or to the screen's h1 if that control is gone. Render it
+ * only while open.
  */
 export function ConfirmDialog({
   title,
@@ -63,7 +64,17 @@ export function ConfirmDialog({
       document.removeEventListener('keydown', onKey)
       for (const el of background) el.removeAttribute('inert')
       host.remove()
-      opener?.focus()
+      // The confirm action may have replaced the opener (a new set screen):
+      // then focus the screen's heading so keyboard users keep their place.
+      if (opener?.isConnected) {
+        opener.focus()
+      } else {
+        const heading = document.querySelector<HTMLElement>('main h1')
+        if (heading) {
+          heading.tabIndex = -1
+          heading.focus()
+        }
+      }
     }
   }, [host])
 

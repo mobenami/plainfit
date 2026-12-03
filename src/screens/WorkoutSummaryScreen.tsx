@@ -7,34 +7,9 @@ import { catalog, exerciseBySlug } from '../data/catalog'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { vibrate } from '../platform/feedback'
 import { workoutLabel } from '../domain/program'
-import { formatUnit, summaryLines, type LevelChange } from '../domain/workout'
+import { formatUnit, summaryLines } from '../domain/workout'
+import { LevelChangeCard } from './summary/LevelChangeCard'
 import styles from './WorkoutSummaryScreen.module.css'
-
-function LevelChangeCard({ change }: { change: LevelChange }) {
-  if (change.kind === 'extra-set') {
-    return (
-      <li className={styles.accentCard} data-testid="level-change">
-        Next time: {change.sets} sets of {exerciseBySlug(change.exerciseSlug).name}
-      </li>
-    )
-  }
-  const to = exerciseBySlug(change.toSlug)
-  if (change.kind === 'up') {
-    return (
-      <li className={styles.accentCard} data-testid="level-change">
-        <p className={styles.cardTitle}>
-          Level up: {exerciseBySlug(change.fromSlug).name} → {to.name}
-        </p>
-        {to.cues && <p>{to.cues}</p>}
-      </li>
-    )
-  }
-  return (
-    <li className={styles.card} data-testid="level-change">
-      Next time: {to.name}
-    </li>
-  )
-}
 
 /** "Workout done": what was logged and each level change (spec AC26-AC28). */
 export function WorkoutSummaryScreen() {
@@ -70,7 +45,7 @@ export function WorkoutSummaryScreen() {
         })}
       </ul>
       {session.levelChanges.length > 0 && (
-        <ul className={styles.cards}>
+        <ul className={styles.cards} aria-label="Level changes">
           {session.levelChanges.map((change, index) => (
             // Changes never reorder, so the index is a stable key.
             <LevelChangeCard key={index} change={change} />

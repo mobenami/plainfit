@@ -44,7 +44,13 @@
   text-align: center;
 }
 
+.targetBox {
+  display: flex;
+  flex-direction: column;
+}
+
 .target {
+  display: block;
   font-size: var(--font-size-timer);
   font-weight: var(--font-weight-bold);
   line-height: 1;

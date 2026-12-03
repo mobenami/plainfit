@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../data/db'
 import { getSoundOn } from '../data/settingsRepository'
 import * as workoutRepository from '../data/workoutRepository'
-import { playTone, vibrate } from '../platform/feedback'
+import { playTone, unlockAudio, vibrate } from '../platform/feedback'
 import { advance, renderRoute, seedProgram, setStepper, useTimerClock } from '../test/renderRoute'
 
 vi.mock('../platform/feedback', () => ({
@@ -20,6 +20,7 @@ vi.mock('../data/workoutRepository', async (importOriginal) => {
     rateExercise: vi.fn(actual.rateExercise),
     endSession: vi.fn(actual.endSession),
     switchToEasier: vi.fn(actual.switchToEasier),
+    skipAndEnd: vi.fn(actual.skipAndEnd),
   }
 })
 
@@ -208,6 +209,9 @@ describe('player: per side (spec AC10, AC11)', () => {
     advance(20_000)
     expect(await screen.findByText('Right side')).toBeInTheDocument()
     expect(playTone).toHaveBeenCalledTimes(1)
+    // The left side's countdown isn't shown while the right side waits to start.
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(screen.queryByText("Time's up")).not.toBeInTheDocument()
     await click(user, 'Start')
     advance(15_200)
     await click(user, 'Stop')
@@ -307,17 +311,29 @@ describe('player: skipping the last exercise (spec AC18, AC23)', () => {
     expect(await db.workoutSessions.count()).toBe(0)
   })
 
-  it('shows the workout error and a "Finish workout" retry when ending fails', async () => {
+  it('keeps the dialog open with the workout error when skipping and ending fails, then retries', async () => {
     const { user } = await onLastLevelOne(true)
-    vi.mocked(workoutRepository.endSession).mockRejectedValueOnce(new Error('disk full'))
-    await user.click(screen.getByRole('button', { name: 'Skip exercise' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    vi.mocked(workoutRepository.skipAndEnd).mockRejectedValueOnce(new Error('disk full'))
+    const dialog = screen.getByRole('dialog', { name: 'Skip this exercise?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Skip exercise' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       "Couldn't save your workout on this device. Try again.",
     )
-    expect(screen.getByRole('heading', { level: 1, name: 'Workout B: Push, legs and core' })).toBeInTheDocument()
+    // Nothing was saved: the skip rolled back with the failed end.
+    expect((await workoutRepository.getActiveSession())?.session.skipped).not.toContain(6)
     expect(screen.queryByText(/How did/)).not.toBeInTheDocument()
-    await click(user, 'Finish workout')
+    await user.click(within(dialog).getByRole('button', { name: 'Skip exercise' }))
     expect(await heading('Workout done')).toBeInTheDocument()
+  })
+
+  it('shows "Finish workout" if every slot is done but the workout has not ended', async () => {
+    await seedProgram(P1)
+    const id = await workoutRepository.startSession(new Date())
+    for (const position of [1, 2, 3, 4, 5]) await workoutRepository.skipExercise({ sessionId: id, position })
+    const { user } = renderRoute('/workout')
+    expect(await heading('Workout A: Push, legs and hips')).toBeInTheDocument()
+    await click(user, 'Finish workout')
+    expect(await screen.findByRole('button', { name: 'Start workout' })).toBeInTheDocument()
   })
 })
 
@@ -355,6 +371,17 @@ describe('player: saving and errors (spec AC21, AC21a)', () => {
     await user.dblClick(screen.getByRole('button', { name: 'Log set' }))
     await heading('Rest')
     expect(await db.sets.count()).toBe(1)
+  })
+
+  it('unlocks audio on "Log set" after a reload, so the rest tone can play on iOS', async () => {
+    await seedProgram(P1)
+    await workoutRepository.startSession(new Date())
+    const { user } = renderRoute('/workout')
+    await screen.findByTestId('set-target')
+    expect(unlockAudio).not.toHaveBeenCalled()
+    await click(user, 'Log set')
+    await heading('Rest')
+    expect(unlockAudio).toHaveBeenCalled()
   })
 
   it('shows the workout error when a rating fails, then retries', async () => {

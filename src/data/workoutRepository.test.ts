@@ -8,7 +8,9 @@ import {
   getHomeStatus,
   getLatestEndedSession,
   logSet,
+  rateAndEnd,
   rateExercise,
+  skipAndEnd,
   skipExercise,
   startSession,
   switchToEasier,
@@ -276,6 +278,43 @@ describe('progression through history (spec AC31-AC39)', () => {
     await play(database, new Date(2027, 0, 5, 9))
     await startSession(new Date(2027, 0, 6, 9), database)
     expect((await activePlan(database)).plan.map((e) => e.sets)).toEqual([2, 2, 2, 2, 2])
+  })
+})
+
+describe('rateAndEnd and skipAndEnd (spec AC14, AC18; one transaction)', () => {
+  it('rates the last exercise and ends the workout', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    expect(await rateAndEnd({ sessionId: id, position: 1, rating: 'easy' }, day(1), database)).toBe('ended')
+    expect((await database.sets.toArray()).map((s) => s.rating)).toEqual(['easy'])
+    expect((await getLatestEndedSession(database))?.session.id).toBe(id)
+  })
+
+  it('saves neither the rating nor the end when ending fails', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    vi.spyOn(database.userPrograms, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(rateAndEnd({ sessionId: id, position: 1, rating: 'easy' }, day(1), database)).rejects.toThrow()
+    expect((await database.sets.toArray()).map((s) => s.rating)).toEqual([null])
+    expect((await activePlan(database)).status).toBe('active')
+  })
+
+  it('skips the last exercise and ends; with nothing logged, deletes the session', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    expect(await skipAndEnd({ sessionId: id, position: 1 }, day(1), database)).toBe('deleted')
+    expect(await database.workoutSessions.count()).toBe(0)
+  })
+
+  it('saves neither the skip nor the end when ending fails', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, day(1), database)
+    vi.spyOn(database.userPrograms, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(skipAndEnd({ sessionId: id, position: 5 }, day(1), database)).rejects.toThrow()
+    expect((await activePlan(database)).skipped).toEqual([])
   })
 })
 

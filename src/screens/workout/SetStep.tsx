@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Screen } from '../../components/Screen'
 import { Stepper } from '../../components/Stepper'
@@ -32,6 +32,7 @@ export function SetStep(props: SetStepProps) {
   const seconds = exercise.measure === 'seconds'
   const eachSide = exercise.perSide ? ' each side' : ''
   const [reps, setReps] = useState(target)
+  const targetLabelId = useId()
   const timed = useTimedSet(target, exercise.perSide, props.onCue)
 
   const logButton = (result: number) => (
@@ -98,18 +99,23 @@ export function SetStep(props: SetStepProps) {
         <h1 className={styles.heading}>{exercise.name}</h1>
         <p className={styles.muted}>Level {exercise.level}</p>
       </div>
-      <div>
-        <p className={styles.targetLabel}>Target</p>
-        <p className={styles.target} data-testid="set-target">
-          {formatAmount(target, exercise.measure, exercise.perSide)}
+      <div className={styles.targetBox}>
+        <p id={targetLabelId} className={styles.targetLabel}>
+          Target
         </p>
+        <output aria-labelledby={targetLabelId} className={styles.target} data-testid="set-target">
+          {formatAmount(target, exercise.measure, exercise.perSide)}
+        </output>
       </div>
       {exercise.cues && <CuesToggle cue={exercise.cues} />}
       {seconds && exercise.perSide && timed.phase !== 'done' && (
         <p className={styles.side}>{timed.side === 'left' ? 'Left side' : 'Right side'}</p>
       )}
-      {seconds && timed.timerShown && <Timer label="Time left" seconds={timed.remaining} />}
-      {seconds && timed.timeUp && timed.phase !== 'running' && (
+      {/* While the right side waits to start, the left side's countdown is hidden. */}
+      {seconds && timed.timerShown && timed.phase !== 'ready' && (
+        <Timer label="Time left" seconds={timed.remaining} />
+      )}
+      {seconds && timed.timeUp && timed.phase === 'done' && (
         <p className={styles.status}>Time&apos;s up</p>
       )}
       {!seconds && <Stepper label={`Reps done${eachSide}`} value={reps} onChange={setReps} />}

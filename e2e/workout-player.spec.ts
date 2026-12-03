@@ -80,7 +80,9 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name, exact: typeof name === 'string' })
 const spin = (page: Page, name: string | RegExp) => page.getByRole('spinbutton', { name })
-const target = (page: Page) => page.getByTestId('set-target')
+const target = (page: Page) => page.getByRole('status', { name: 'Target' })
+const levelChanges = (page: Page) =>
+  page.getByRole('list', { name: 'Level changes' }).getByRole('listitem')
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 
 const P1 = { pushUps: 3, squats: 15, plank: 25 }
@@ -435,7 +437,7 @@ test.describe('too hard / pain', () => {
     await repsSlot(page, [6, 6])
     await endWorkout(page)
     await expect(heading(page, 'Workout done')).toBeVisible()
-    const cards = page.getByTestId('level-change')
+    const cards = levelChanges(page)
     await expect(cards).toHaveCount(1)
     await expect(cards).toHaveText('Next time: Incline Push-up')
   })
@@ -561,7 +563,7 @@ test.describe('saving, resuming and ending', () => {
     await repsSlot(page, [12, 12])
     await timedSlot(page, 2, 20, { then: 'Finish workout' })
     await expect(heading(page, 'Workout done')).toBeVisible()
-    await expect(page.getByTestId('level-change')).toHaveText(/Level up: Superman → Reverse Snow Angel/)
+    await expect(levelChanges(page)).toHaveText(/Level up: Superman → Reverse Snow Angel/)
     await page.reload()
     await expect(heading(page, 'Workout done')).toBeVisible()
     await page.goto('/')
@@ -582,7 +584,7 @@ test.describe('progression', () => {
     const before = await calls(page)
     await endWorkout(page)
     await expect(heading(page, 'Workout done')).toBeVisible()
-    const card = page.getByTestId('level-change')
+    const card = levelChanges(page)
     await expect(card).toHaveCount(1)
     await expect(card).toContainText('Level up: Knee Push-up → Push-up')
     await expect(card).toContainText('Body rigid, chest to fist height from floor, full lockout.')
@@ -617,7 +619,7 @@ test.describe('progression', () => {
     await repsSlot(page, [9, 9])
     await repsSlot(page, [6, 3])
     await endWorkout(page)
-    await expect(page.getByTestId('level-change')).toHaveText('Next time: Incline Push-up')
+    await expect(levelChanges(page)).toHaveText('Next time: Incline Push-up')
   })
 
   test('AC5, AC37: after 7+ days off, home welcomes the user back and targets are lighter', async ({ page }) => {
