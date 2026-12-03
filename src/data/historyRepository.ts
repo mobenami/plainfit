@@ -1,6 +1,6 @@
 // Past workouts on this device, for home and history. Read-only.
 
-import { db as defaultDb, type PlacementResultRow, type PlainFitDb } from './db'
+import { db as defaultDb, type PlacementResultRow, type PlainFitDb, type SetRow } from './db'
 import type { SessionWithSets } from './workoutRepository'
 
 export interface History {
@@ -21,10 +21,14 @@ export async function getHistory(database: PlainFitDb = defaultDb): Promise<Hist
         .where('sessionId')
         .anyOf(sessions.map((s) => s.id))
         .toArray()
-      const ended = sessions.map((session) => ({
-        session,
-        sets: sets.filter((s) => s.sessionId === session.id),
-      }))
+      // One pass, so the cost grows with sets, not sessions × sets.
+      const bySession = new Map<string, SetRow[]>()
+      for (const set of sets) {
+        const group = bySession.get(set.sessionId)
+        if (group) group.push(set)
+        else bySession.set(set.sessionId, [set])
+      }
+      const ended = sessions.map((session) => ({ session, sets: bySession.get(session.id) ?? [] }))
       const firstPlacement = (await database.placementResults.orderBy('takenAt').first()) ?? null
       return { ended, firstPlacement }
     },

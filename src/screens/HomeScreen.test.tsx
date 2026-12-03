@@ -151,7 +151,17 @@ describe('HomeScreen: full home (history spec)', () => {
     renderRoute('/')
     expect(await screen.findByText('1-week streak · 3 of 3 this week')).toBeInTheDocument()
     expect(screen.getByText('Workout in progress')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Next workout exercises' })).toBeInTheDocument()
+    // A, B, A ended; the empty too-hard workout keeps the day, so B is in progress,
+    // listed at current levels (push dropped to Incline Push-up, never logged).
+    expect(screen.getByText('Next workout: Workout B: Push, legs and core')).toBeInTheDocument()
+    expect(exerciseItems()).toEqual([
+      'Bodyweight Squat',
+      'Incline Push-up New',
+      'Calf Raise',
+      'Superman',
+      'Dead Bug',
+      'Knee Side Plank',
+    ])
   })
 
   it('shows the last workout and tags a new variant after a level up (AC5, AC8)', async () => {
