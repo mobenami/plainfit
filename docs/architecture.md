@@ -32,7 +32,7 @@ docs/                     this documentation
 ```
 
 ## Stack
-Node.js 22.12+; React 19, Vite 8, React Router 8 (data router), TypeScript 7 strict; vite-plugin-pwa (Workbox `generateSW`); CSS Modules with design tokens; Dexie for IndexedDB (M3); Supabase for Postgres, Auth and RLS (M5); oxlint; Vitest + Testing Library, Playwright, pgTAP. Hosted on Cloudflare Workers (static assets, no Worker code). Config comes from `import.meta.env.VITE_*` (`.env.example`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+Node.js 22.18+; React 19, Vite 8, React Router 8 (data router), TypeScript 7 strict; vite-plugin-pwa (Workbox `generateSW`); CSS Modules with design tokens; Dexie for IndexedDB (M2); Supabase for Postgres, Auth and RLS (M5); oxlint; Vitest + Testing Library, Playwright, pgTAP. Hosted on Cloudflare Workers (static assets, no Worker code). Config comes from `import.meta.env.VITE_*` (`.env.example`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
 
 ## Users and access
 Two kinds of user, no roles beyond that:
@@ -65,7 +65,7 @@ Two data rules the progression logic relies on, both checked by `supabase/tests/
 RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`; no client can write. `supabase/tests/catalog.test.sql` verifies this.
 
 ### User data (planned)
-Same shape in Dexie (M3) and Supabase (M5). In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
+Same shape in Dexie (M2 for onboarding data, M3 for workouts) and Supabase (M5). In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
 
 | Table | Purpose | Key columns |
 |---|---|---|
@@ -101,7 +101,7 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 
 ## Client structure (built)
 - `src/app/router.tsx` holds the route table. Today: `/` → `HomeScreen` (placeholder heading and tagline).
-- Planned routes (named in each feature's spec): onboarding (health check, placement test), home, workout player, history, account.
+- Planned routes (named in each feature's spec): onboarding (placement test), home, workout player, history, account.
 - Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`.
 
 ## Deployment (built)

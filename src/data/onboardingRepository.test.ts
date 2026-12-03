@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { catalog } from './catalog'
+import { PlainFitDb } from './db'
+import { getSavedProgram, saveOnboarding } from './onboardingRepository'
+import { assignProgram } from '../domain/placement'
+
+const now = new Date('2026-12-03T09:00:00.000Z')
+const opened: PlainFitDb[] = []
+
+function freshDb(name = `test-${crypto.randomUUID()}`) {
+  const database = new PlainFitDb(name)
+  opened.push(database)
+  return database
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((d) => d.delete()))
+})
+
+const beginner = { pushUpsMax: 3, squats60s: 25, plankSec: 40 }
+const intermediate = { pushUpsMax: 10, squats60s: 30, plankSec: 60 }
+
+describe('onboardingRepository', () => {
+  it('returns null on a fresh install', async () => {
+    expect(await getSavedProgram(freshDb())).toBeNull()
+  })
+
+  it('saves the placement result, program and chain levels (spec AC23)', async () => {
+    const database = freshDb()
+    const assignment = assignProgram(beginner, catalog)
+    await saveOnboarding({ results: beginner, assignment, now }, database)
+
+    const [result] = await database.placementResults.toArray()
+    expect(result).toMatchObject({ ...beginner, takenAt: now.toISOString() })
+    expect(result?.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await database.userPrograms.toArray()).toEqual([
+      expect.objectContaining({ programSlug: 'beginner_3x', startedAt: now.toISOString(), nextDayCode: 'A' }),
+    ])
+    expect(await database.userChainLevels.count()).toBe(assignment.chainLevels.length)
+
+    const saved = await getSavedProgram(database)
+    expect(saved?.program.name).toBe('Beginner Full Body')
+    expect(saved?.placementResult).toEqual(beginner)
+    expect(saved?.nextDayCode).toBe('A')
+    expect(saved?.chainLevels).toEqual(expect.arrayContaining(assignment.chainLevels))
+  })
+
+  it('survives closing and reopening the database (spec AC31)', async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const first = freshDb(name)
+    await saveOnboarding(
+      { results: beginner, assignment: assignProgram(beginner, catalog), now },
+      first,
+    )
+    first.close()
+    const reopened = freshDb(name)
+    expect((await getSavedProgram(reopened))?.program.slug).toBe('beginner_3x')
+  })
+
+  it('writes nothing when any part of the save fails', async () => {
+    const database = freshDb()
+    const assignment = assignProgram(beginner, catalog)
+    const broken = {
+      ...assignment,
+      // The same chain twice violates the primary key, failing the last write.
+      chainLevels: [...assignment.chainLevels, { chain: 'push', level: 1 }],
+    }
+    await expect(saveOnboarding({ results: beginner, assignment: broken, now }, database)).rejects.toThrow()
+    expect(await database.placementResults.count()).toBe(0)
+    expect(await database.userPrograms.count()).toBe(0)
+    expect(await database.userChainLevels.count()).toBe(0)
+  })
+
+  it('replaces an earlier program and its chain levels on a second save', async () => {
+    const database = freshDb()
+    await saveOnboarding(
+      { results: beginner, assignment: assignProgram(beginner, catalog), now },
+      database,
+    )
+    const later = new Date('2027-01-07T09:00:00.000Z')
+    const second = assignProgram(intermediate, catalog)
+    await saveOnboarding({ results: intermediate, assignment: second, now: later }, database)
+
+    expect(await database.userPrograms.count()).toBe(1)
+    const saved = await getSavedProgram(database)
+    expect(saved?.program.slug).toBe('intermediate_3x')
+    expect(saved?.placementResult).toEqual(intermediate)
+    expect(saved?.chainLevels).toHaveLength(second.chainLevels.length)
+    expect(saved?.chainLevels).toEqual(expect.arrayContaining(second.chainLevels))
+  })
+})

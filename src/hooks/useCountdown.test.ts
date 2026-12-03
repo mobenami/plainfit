@@ -1,0 +1,93 @@
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useCountdown } from './useCountdown'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function setup() {
+  const onFinish = vi.fn()
+  const hook = renderHook(() => useCountdown(60, onFinish))
+  return { ...hook, onFinish }
+}
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+describe('useCountdown (spec AC13, AC14, AC18a)', () => {
+  it('is idle at the full duration before start', () => {
+    const { result } = setup()
+    expect(result.current.status).toBe('idle')
+    expect(result.current.remaining).toBe(60)
+  })
+
+  it('counts down in whole seconds, rounding up', () => {
+    const { result } = setup()
+    act(() => result.current.start())
+    expect(result.current.remaining).toBe(60)
+    advance(500)
+    expect(result.current.remaining).toBe(60)
+    advance(500)
+    expect(result.current.remaining).toBe(59)
+    advance(58_000)
+    expect(result.current.remaining).toBe(1)
+    expect(result.current.status).toBe('running')
+  })
+
+  it('finishes at 0 and calls onFinish once', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    advance(60_000)
+    expect(result.current.remaining).toBe(0)
+    expect(result.current.status).toBe('finished')
+    advance(5_000)
+    expect(onFinish).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops early without calling onFinish and freezes the time', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    advance(12_000)
+    act(() => result.current.stop())
+    advance(60_000)
+    expect(result.current.status).toBe('stopped')
+    expect(result.current.remaining).toBe(48)
+    expect(onFinish).not.toHaveBeenCalled()
+  })
+
+  it('restarts from the full duration', () => {
+    const { result } = setup()
+    act(() => result.current.start())
+    advance(60_000)
+    act(() => result.current.restart())
+    expect(result.current.status).toBe('running')
+    expect(result.current.remaining).toBe(60)
+  })
+
+  it('counts real time while the page is hidden', () => {
+    const { result } = setup()
+    act(() => result.current.start())
+    // Intervals are throttled while hidden: jump the clock without firing them.
+    vi.setSystemTime(Date.now() + 20_000)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current.remaining).toBe(40)
+  })
+
+  it('shows finished when the countdown ran out while hidden', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    vi.setSystemTime(Date.now() + 75_000)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current.status).toBe('finished')
+    expect(result.current.remaining).toBe(0)
+    expect(onFinish).toHaveBeenCalledTimes(1)
+  })
+})

@@ -1,0 +1,990 @@
+{
+  "exercises": [
+    {
+      "slug": "wall_push_up",
+      "name": "Wall Push-up",
+      "chain": "push",
+      "level": 1,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hands on wall at shoulder height, body straight, chest to wall."
+    },
+    {
+      "slug": "incline_push_up",
+      "name": "Incline Push-up",
+      "chain": "push",
+      "level": 2,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hands on a sturdy table or counter. Lower chest to the edge."
+    },
+    {
+      "slug": "knee_push_up",
+      "name": "Knee Push-up",
+      "chain": "push",
+      "level": 3,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Straight line from knees to head. Elbows ~45 degrees."
+    },
+    {
+      "slug": "push_up",
+      "name": "Push-up",
+      "chain": "push",
+      "level": 4,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Body rigid, chest to fist height from floor, full lockout."
+    },
+    {
+      "slug": "decline_push_up",
+      "name": "Decline Push-up",
+      "chain": "push",
+      "level": 5,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Feet on a chair or sofa. Keep hips from sagging."
+    },
+    {
+      "slug": "diamond_push_up",
+      "name": "Diamond Push-up",
+      "chain": "push",
+      "level": 6,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hands together under chest, elbows close to the body."
+    },
+    {
+      "slug": "archer_push_up",
+      "name": "Archer Push-up",
+      "chain": "push",
+      "level": 7,
+      "category": "push",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "Wide hands, shift weight to one arm, other arm straight."
+    },
+    {
+      "slug": "pike_push_up",
+      "name": "Pike Push-up",
+      "chain": "shoulder",
+      "level": 1,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hips high, inverted V. Lower head toward the floor between hands."
+    },
+    {
+      "slug": "elevated_pike_push_up",
+      "name": "Elevated Pike Push-up",
+      "chain": "shoulder",
+      "level": 2,
+      "category": "push",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Feet on a chair, hips over shoulders. Controlled descent."
+    },
+    {
+      "slug": "chair_assisted_squat",
+      "name": "Chair-assisted Squat",
+      "chain": "squat",
+      "level": 1,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Sit back to touch a chair, stand without using hands if possible."
+    },
+    {
+      "slug": "bodyweight_squat",
+      "name": "Bodyweight Squat",
+      "chain": "squat",
+      "level": 2,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Feet shoulder width, hips below knees if comfortable, heels down."
+    },
+    {
+      "slug": "split_squat",
+      "name": "Split Squat",
+      "chain": "squat",
+      "level": 3,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "Staggered stance, back knee toward floor, front heel planted."
+    },
+    {
+      "slug": "bulgarian_split_squat",
+      "name": "Bulgarian Split Squat",
+      "chain": "squat",
+      "level": 4,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "Rear foot on a chair. Slow down, drive through front heel."
+    },
+    {
+      "slug": "assisted_pistol_squat",
+      "name": "Assisted Pistol Squat",
+      "chain": "squat",
+      "level": 5,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "One leg, hold a door frame for balance. Sit to a low chair at first."
+    },
+    {
+      "slug": "glute_bridge",
+      "name": "Glute Bridge",
+      "chain": "hinge",
+      "level": 1,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Feet flat, squeeze glutes to lift hips, pause at top."
+    },
+    {
+      "slug": "single_leg_glute_bridge",
+      "name": "Single-leg Glute Bridge",
+      "chain": "hinge",
+      "level": 2,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "One foot down, other leg extended. Keep hips level."
+    },
+    {
+      "slug": "elevated_single_leg_hip_thrust",
+      "name": "Elevated Single-leg Hip Thrust",
+      "chain": "hinge",
+      "level": 3,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "Upper back on sofa edge, one foot down, full hip extension."
+    },
+    {
+      "slug": "calf_raise",
+      "name": "Calf Raise",
+      "chain": "calves",
+      "level": 1,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Rise high on toes, 1 s pause, slow lower. Hold a wall for balance."
+    },
+    {
+      "slug": "single_leg_calf_raise",
+      "name": "Single-leg Calf Raise",
+      "chain": "calves",
+      "level": 2,
+      "category": "legs",
+      "measure": "reps",
+      "perSide": true,
+      "cues": "On a step edge if available for full range."
+    },
+    {
+      "slug": "superman",
+      "name": "Superman",
+      "chain": "pull",
+      "level": 1,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Face down, lift chest and legs, squeeze shoulder blades, 2 s hold."
+    },
+    {
+      "slug": "reverse_snow_angel",
+      "name": "Reverse Snow Angel",
+      "chain": "pull",
+      "level": 2,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Face down, chest slightly lifted, sweep arms from hips to overhead."
+    },
+    {
+      "slug": "prone_ytw",
+      "name": "Prone Y-T-W",
+      "chain": "pull",
+      "level": 3,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Face down, lift arms in Y, then T, then W shape = 1 rep."
+    },
+    {
+      "slug": "towel_door_row",
+      "name": "Towel Door Row",
+      "chain": "pull",
+      "level": 4,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Towel around both handles of a CLOSED solid door. Stand on the side where the door opens away from you, so pulling presses it shut."
+    },
+    {
+      "slug": "table_inverted_row",
+      "name": "Table Inverted Row",
+      "chain": "pull",
+      "level": 5,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Only under a heavy, solid table that cannot tip. Pull chest to the edge."
+    },
+    {
+      "slug": "knee_plank",
+      "name": "Knee Plank",
+      "chain": "plank",
+      "level": 1,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Forearms and knees, straight line from knees to head."
+    },
+    {
+      "slug": "plank",
+      "name": "Plank",
+      "chain": "plank",
+      "level": 2,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Forearms and toes, squeeze glutes, ribs down."
+    },
+    {
+      "slug": "plank_shoulder_tap",
+      "name": "Plank with Shoulder Taps",
+      "chain": "plank",
+      "level": 3,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "High plank, tap opposite shoulder, keep hips still."
+    },
+    {
+      "slug": "long_lever_plank",
+      "name": "Long-lever Plank",
+      "chain": "plank",
+      "level": 4,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Elbows further forward than shoulders. Harder than it looks."
+    },
+    {
+      "slug": "dead_bug",
+      "name": "Dead Bug",
+      "chain": "core_front",
+      "level": 1,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Lower back pressed to floor. Extend opposite arm and leg slowly, alternating sides for the whole time."
+    },
+    {
+      "slug": "tuck_hollow_hold",
+      "name": "Tuck Hollow Hold",
+      "chain": "core_front",
+      "level": 2,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Lower back down, knees tucked, shoulders off the floor."
+    },
+    {
+      "slug": "hollow_hold",
+      "name": "Hollow Hold",
+      "chain": "core_front",
+      "level": 3,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Arms overhead, legs straight and low, lower back glued down."
+    },
+    {
+      "slug": "knee_side_plank",
+      "name": "Knee Side Plank",
+      "chain": "side_plank",
+      "level": 1,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": true,
+      "cues": "Forearm and knee, hips lifted in a straight line."
+    },
+    {
+      "slug": "side_plank",
+      "name": "Side Plank",
+      "chain": "side_plank",
+      "level": 2,
+      "category": "core",
+      "measure": "seconds",
+      "perSide": true,
+      "cues": "Forearm and feet stacked, hips high."
+    },
+    {
+      "slug": "jumping_jacks",
+      "name": "Jumping Jacks",
+      "chain": "jacks",
+      "level": 1,
+      "category": "cardio",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Light and rhythmic. Step-jacks for a low-impact option."
+    },
+    {
+      "slug": "mountain_climbers",
+      "name": "Mountain Climbers",
+      "chain": "climbers",
+      "level": 1,
+      "category": "cardio",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "High plank, drive knees to chest alternately, hips low."
+    },
+    {
+      "slug": "half_burpee",
+      "name": "Half Burpee",
+      "chain": "burpee",
+      "level": 1,
+      "category": "cardio",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Squat, hands down, jump or step back to plank, return, stand."
+    },
+    {
+      "slug": "burpee",
+      "name": "Burpee",
+      "chain": "burpee",
+      "level": 2,
+      "category": "cardio",
+      "measure": "seconds",
+      "perSide": false,
+      "cues": "Full burpee with chest to floor and a jump at the top."
+    }
+  ],
+  "programs": [
+    {
+      "slug": "beginner_3x",
+      "name": "Beginner Full Body",
+      "level": "beginner",
+      "daysPerWeek": 3,
+      "estMinutes": 20,
+      "description": "2 sets, moderate reps, 60 s rest. Build the habit and learn the movements."
+    },
+    {
+      "slug": "intermediate_3x",
+      "name": "Intermediate Full Body",
+      "level": "intermediate",
+      "daysPerWeek": 3,
+      "estMinutes": 30,
+      "description": "3 sets, 8-12 reps, 75-90 s rest, plus a short finisher."
+    },
+    {
+      "slug": "advanced_3x",
+      "name": "Advanced Full Body",
+      "level": "advanced",
+      "daysPerWeek": 3,
+      "estMinutes": 40,
+      "description": "3-4 sets of hard variants, 90-120 s rest, conditioning finisher."
+    }
+  ],
+  "programDays": [
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "name": "Full Body A"
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "name": "Full Body B"
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "name": "Full Body A"
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "name": "Full Body B"
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "name": "Full Body A"
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "name": "Full Body B"
+    }
+  ],
+  "programSlots": [
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "position": 1,
+      "chain": "squat",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "position": 2,
+      "chain": "push",
+      "defaultLevel": 2,
+      "sets": 2,
+      "targetMin": 6,
+      "targetMax": 10,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "position": 3,
+      "chain": "hinge",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 10,
+      "targetMax": 15,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "position": 4,
+      "chain": "pull",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "A",
+      "position": 5,
+      "chain": "plank",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 20,
+      "targetMax": 30,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 1,
+      "chain": "squat",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 2,
+      "chain": "push",
+      "defaultLevel": 2,
+      "sets": 2,
+      "targetMin": 6,
+      "targetMax": 10,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 3,
+      "chain": "calves",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 12,
+      "targetMax": 20,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 4,
+      "chain": "pull",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 5,
+      "chain": "core_front",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 20,
+      "targetMax": 30,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "beginner_3x",
+      "dayCode": "B",
+      "position": 6,
+      "chain": "side_plank",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 15,
+      "targetMax": 25,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 1,
+      "chain": "push",
+      "defaultLevel": 4,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 2,
+      "chain": "squat",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 3,
+      "chain": "pull",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 10,
+      "targetMax": 15,
+      "restSec": 75,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 4,
+      "chain": "hinge",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 75,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 5,
+      "chain": "plank",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 30,
+      "targetMax": 45,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "A",
+      "position": 6,
+      "chain": "climbers",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 30,
+      "targetMax": 40,
+      "restSec": 30,
+      "isFinisher": true
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 1,
+      "chain": "shoulder",
+      "defaultLevel": 1,
+      "sets": 3,
+      "targetMin": 6,
+      "targetMax": 10,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 2,
+      "chain": "squat",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 3,
+      "chain": "pull",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 10,
+      "targetMax": 15,
+      "restSec": 75,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 4,
+      "chain": "calves",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 10,
+      "targetMax": 15,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 5,
+      "chain": "core_front",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 20,
+      "targetMax": 30,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 6,
+      "chain": "side_plank",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 20,
+      "targetMax": 30,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "intermediate_3x",
+      "dayCode": "B",
+      "position": 7,
+      "chain": "burpee",
+      "defaultLevel": 1,
+      "sets": 2,
+      "targetMin": 30,
+      "targetMax": 40,
+      "restSec": 30,
+      "isFinisher": true
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 1,
+      "chain": "push",
+      "defaultLevel": 5,
+      "sets": 4,
+      "targetMin": 6,
+      "targetMax": 12,
+      "restSec": 120,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 2,
+      "chain": "squat",
+      "defaultLevel": 4,
+      "sets": 4,
+      "targetMin": 6,
+      "targetMax": 12,
+      "restSec": 120,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 3,
+      "chain": "pull",
+      "defaultLevel": 5,
+      "sets": 4,
+      "targetMin": 6,
+      "targetMax": 12,
+      "restSec": 120,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 4,
+      "chain": "hinge",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 5,
+      "chain": "plank",
+      "defaultLevel": 4,
+      "sets": 3,
+      "targetMin": 30,
+      "targetMax": 45,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "A",
+      "position": 6,
+      "chain": "burpee",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 30,
+      "targetMax": 45,
+      "restSec": 30,
+      "isFinisher": true
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 1,
+      "chain": "shoulder",
+      "defaultLevel": 2,
+      "sets": 4,
+      "targetMin": 5,
+      "targetMax": 10,
+      "restSec": 120,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 2,
+      "chain": "squat",
+      "defaultLevel": 4,
+      "sets": 3,
+      "targetMin": 6,
+      "targetMax": 12,
+      "restSec": 120,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 3,
+      "chain": "push",
+      "defaultLevel": 5,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 15,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 4,
+      "chain": "pull",
+      "defaultLevel": 5,
+      "sets": 3,
+      "targetMin": 8,
+      "targetMax": 12,
+      "restSec": 90,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 5,
+      "chain": "calves",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 12,
+      "targetMax": 20,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 6,
+      "chain": "core_front",
+      "defaultLevel": 3,
+      "sets": 3,
+      "targetMin": 20,
+      "targetMax": 40,
+      "restSec": 60,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 7,
+      "chain": "side_plank",
+      "defaultLevel": 2,
+      "sets": 3,
+      "targetMin": 30,
+      "targetMax": 45,
+      "restSec": 45,
+      "isFinisher": false
+    },
+    {
+      "programSlug": "advanced_3x",
+      "dayCode": "B",
+      "position": 8,
+      "chain": "climbers",
+      "defaultLevel": 1,
+      "sets": 3,
+      "targetMin": 30,
+      "targetMax": 45,
+      "restSec": 30,
+      "isFinisher": true
+    }
+  ],
+  "placementRules": [
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 0,
+      "maxResult": 0,
+      "startLevel": 2
+    },
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 1,
+      "maxResult": 5,
+      "startLevel": 3
+    },
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 6,
+      "maxResult": 15,
+      "startLevel": 4
+    },
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 16,
+      "maxResult": 25,
+      "startLevel": 5
+    },
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 26,
+      "maxResult": 40,
+      "startLevel": 6
+    },
+    {
+      "test": "push_ups_max",
+      "chain": "push",
+      "minResult": 41,
+      "maxResult": null,
+      "startLevel": 7
+    },
+    {
+      "test": "squats_60s",
+      "chain": "squat",
+      "minResult": 0,
+      "maxResult": 9,
+      "startLevel": 1
+    },
+    {
+      "test": "squats_60s",
+      "chain": "squat",
+      "minResult": 10,
+      "maxResult": 29,
+      "startLevel": 2
+    },
+    {
+      "test": "squats_60s",
+      "chain": "squat",
+      "minResult": 30,
+      "maxResult": 44,
+      "startLevel": 3
+    },
+    {
+      "test": "squats_60s",
+      "chain": "squat",
+      "minResult": 45,
+      "maxResult": null,
+      "startLevel": 4
+    },
+    {
+      "test": "plank_sec",
+      "chain": "plank",
+      "minResult": 0,
+      "maxResult": 19,
+      "startLevel": 1
+    },
+    {
+      "test": "plank_sec",
+      "chain": "plank",
+      "minResult": 20,
+      "maxResult": 44,
+      "startLevel": 2
+    },
+    {
+      "test": "plank_sec",
+      "chain": "plank",
+      "minResult": 45,
+      "maxResult": 89,
+      "startLevel": 3
+    },
+    {
+      "test": "plank_sec",
+      "chain": "plank",
+      "minResult": 90,
+      "maxResult": null,
+      "startLevel": 4
+    }
+  ]
+}

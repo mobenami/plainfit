@@ -10,11 +10,11 @@ Read `SPEC.md` for product rules (progression, placement, program assignment, no
 ## Stack
 | Layer        | Technology                                                     |
 |--------------|----------------------------------------------------------------|
-| Runtime      | Node.js 22.12 or later (`.node-version` pins 24 for CI/deploy) |
+| Runtime      | Node.js 22.18 or later (`.node-version` pins 24 for CI/deploy) |
 | Frontend     | React 19, Vite 8, React Router 8 (data router), TypeScript 7 strict; ES modules |
 | PWA          | vite-plugin-pwa (generateSW, Workbox), icons generated from `public/favicon.svg` |
 | Styling      | CSS Modules + design tokens in `src/styles/tokens.css`; no Tailwind |
-| Local data   | Dexie (IndexedDB), from milestone 3                            |
+| Local data   | Dexie (IndexedDB), from milestone 2                            |
 | Backend      | Supabase: Postgres, Auth (Google + email magic link), RLS; no custom server. From milestone 5 |
 | Lint         | oxlint                                                         |
 | Testing      | Vitest + Testing Library (jsdom), Playwright, pgTAP via `supabase test db` |
@@ -28,6 +28,7 @@ Single package at the repo root. Config comes from `.env.local` (copy `.env.exam
 - Build / preview: `npm run build` (typecheck + build to `dist/`), `npm run preview` (port 4173, serves the build with the service worker).
 - Lint: `npm run lint` (oxlint, warnings fail). Typecheck: `npm run typecheck`. All quick checks: `npm run check` (lint + typecheck + unit tests).
 - Unit and component tests: `npm test` (Vitest, single run); `npm run test:watch`.
+- Catalog: `npm run catalog:generate` rewrites `src/data/catalog/catalog.json` from `supabase/seed.sql`. Run it after changing the seed; a unit test fails while the JSON is stale.
 - E2E: `npm run test:e2e` (Playwright, mobile Chrome). It builds and serves on port 4173 itself. If something is already listening on 4173 it reuses it, so stop any old `npm run preview` first or you test a stale build. First time on a machine: `npx playwright install chromium`.
 - Database (needs Docker): `npm run db:start` / `npm run db:stop` (local Supabase), `npm run db:reset` (re-apply migrations and `supabase/seed.sql`), `npm run db:new <name>` (new migration), `npm run test:db` (pgTAP tests in `supabase/tests/`).
 <!-- Why: Claude must run the real commands. The E2E reuse rule and the dev-mode service worker are the two ways to get a misleading green or red result. -->
@@ -36,8 +37,10 @@ Single package at the repo root. Config comes from `.env.local` (copy `.env.exam
 - `src/app/`: app shell; `router.tsx` holds every route.
 - `src/screens/`: one screen per route (`HomeScreen.tsx` + `HomeScreen.module.css`).
 - `src/components/`: shared UI.
+- `src/hooks/`: shared React hooks (timers, wake lock).
+- `src/platform/`: thin wrappers over browser APIs (Web Audio tone, vibration).
 - `src/domain/`: pure product logic: progression, placement, program assignment, deload and break rules.
-- `src/data/`: Dexie database, repositories, and the catalog JSON generated from the seed (milestone 2).
+- `src/data/`: Dexie database, repositories, and the catalog JSON generated from the seed (`src/data/catalog/`).
 - `src/sync/`: Supabase client, auth and sync (milestone 5).
 - `src/styles/`: `tokens.css` and `global.css`.
 - `e2e/`: Playwright tests. `supabase/`: `config.jsonc`, `migrations/`, `seed.sql` (catalog data; schema in the `*_catalog.sql` migration), `tests/` (pgTAP).
@@ -101,7 +104,7 @@ Specs, plans and test reports live in `specs/features/`. A post-commit hook (`.g
 - No backfill: don't write tests for existing code just to raise coverage.
 - New and changed code gets tests:
   - Unit and component: Vitest, next to the code as `*.test.ts(x)` under `src/`. Domain functions get table-style tests at every rule boundary.
-  - Data layer (milestone 3): Vitest with `fake-indexeddb`, through the real Dexie repositories. Add the package with the first Dexie code.
+  - Data layer: Vitest with `fake-indexeddb`, through the real Dexie repositories. Add the package with the first Dexie code.
   - Database (milestone 5): pgTAP in `supabase/tests/*.test.sql`, run by `npm run test:db`. Every user table proves that user A can't read or write user B's rows and that an anonymous client gets nothing.
   - E2E: Playwright in `e2e/`, against the production build. Use role and label locators.
 - Each E2E test starts from a fresh browser context (empty IndexedDB) and sets up its own data. Use Playwright's clock for anything date-based (streaks, days off, deload weeks). Test offline with `context.setOffline(true)`.
