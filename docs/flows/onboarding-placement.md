@@ -31,7 +31,7 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 - Domain: `src/domain/placement.ts` (`programLevelFor`, `placementLevel`, `assignProgram`), `src/domain/program.ts` (`dayExercises`).
 - Data: `src/data/catalog/` (`catalog.json`, `parseSeed.ts`, `types.ts`, `index.ts` with `exerciseAt` and `exerciseBySlug`), `src/data/db.ts`, `src/data/onboardingRepository.ts` (`saveOnboarding`, `getSavedProgram`).
 - Tooling: `scripts/generate-catalog.ts` (`npm run catalog:generate`).
-- Tests: `*.test.ts(x)` next to each of the above; `src/app/router.test.tsx` covers redirects, the full flow and the load error; `src/test/renderRoute.tsx` holds the shared route-test helpers.
+- Tests: `*.test.ts(x)` next to each of the above; `src/app/router.test.tsx` covers redirects, the full flow and the load error; `src/test/renderRoute.tsx` holds the shared route-test helpers. `e2e/onboarding.spec.ts` runs the flow on the production build: routing and redirects, each step, timers on Playwright's clock (including a throttled tab), a forced save failure with "Try again", program assignment per level, persistence across tabs, and the whole flow offline. It stubs vibration and wake lock and counts tone calls.
 
 ## Data
 - Catalog: `src/data/catalog/catalog.json`, generated from `supabase/seed.sql` and bundled (precached by the service worker). `catalog.test.ts` fails `npm run check` if it is stale.
