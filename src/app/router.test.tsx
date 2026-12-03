@@ -1,4 +1,7 @@
-import { screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { db } from '../data/db'
+import { routes } from './router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getSavedProgram } from '../data/onboardingRepository'
 import {
@@ -87,10 +90,33 @@ describe('full onboarding', () => {
     expect(await screen.findByText('Next workout: Full Body A')).toBeInTheDocument()
     expect(path(router)).toBe('/')
 
-    // A fresh app instance (reload) opens home with the same program.
     const saved = await getSavedProgram()
     expect(saved?.program.slug).toBe('intermediate_3x')
     expect(saved?.placementResult).toEqual({ pushUpsMax: 10, squats60s: 30, plankSec: 60 })
+  })
+
+  it('opens home, not onboarding, in a fresh app instance after onboarding (spec AC31)', async () => {
+    await seedProgram({ pushUpsMax: 10, squats60s: 30, plankSec: 60 })
+    // A new router at / stands in for a reload or relaunch.
+    const fresh = createMemoryRouter(routes, { initialEntries: ['/'] })
+    render(<RouterProvider router={fresh} />)
+    expect(await screen.findByText('Intermediate Full Body')).toBeInTheDocument()
+    expect(path(fresh)).toBe('/')
+  })
+})
+
+describe('plank action', () => {
+  it('rejects an invalid form and saves nothing', async () => {
+    const { router } = renderRoute('/onboarding/push-ups')
+    await screen.findByRole('heading', { name: 'Push-ups' })
+    const formData = new FormData()
+    formData.set('pushUps', '3')
+    formData.set('squats', '1000')
+    formData.set('plankSec', '40')
+    await act(() => router.navigate('/onboarding/plank', { formMethod: 'post', formData }))
+    expect(await db.placementResults.count()).toBe(0)
+    expect(await db.userPrograms.count()).toBe(0)
+    expect(path(router)).not.toBe('/onboarding/result')
   })
 })
 

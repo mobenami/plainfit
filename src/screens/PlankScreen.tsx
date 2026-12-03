@@ -19,6 +19,8 @@ export function PlankScreen() {
   const { draft } = useOnboardingDraft()
   const stopwatch = useStopwatch()
   const [seconds, setSeconds] = useState(0)
+  // A new measurement hides the error from the previous, failed submission.
+  const [errorDismissed, setErrorDismissed] = useState(false)
   const actionData = useActionData<PlankActionData>()
   const navigation = useNavigation()
   useWakeLock(stopwatch.status === 'running')
@@ -29,9 +31,13 @@ export function PlankScreen() {
   }
 
   const saving = navigation.state !== 'idle' && navigation.formAction !== undefined
-  const failed = actionData?.error === 'save-failed' && !saving
+  const failed = actionData?.error === 'save-failed' && !saving && !errorDismissed
 
   const stop = () => setSeconds(stopwatch.stop())
+  const restart = () => {
+    setErrorDismissed(true)
+    stopwatch.restart()
+  }
 
   let actions
   if (stopwatch.status === 'running') {
@@ -39,7 +45,7 @@ export function PlankScreen() {
   } else if (stopwatch.status === 'stopped') {
     actions = (
       <>
-        <Button variant="secondary" onClick={stopwatch.restart} busy={saving}>
+        <Button variant="secondary" onClick={restart} busy={saving}>
           Restart
         </Button>
         <Button type="submit" form={FORM_ID} busy={saving}>
@@ -61,7 +67,12 @@ export function PlankScreen() {
       {cue && <p className={styles.cue}>{cue}</p>}
       {stopwatch.status !== 'idle' && <Timer label="Time held" seconds={stopwatch.elapsedSec} />}
       {stopwatch.status === 'stopped' && (
-        <Form method="post" id={FORM_ID} className={styles.form}>
+        <Form
+          method="post"
+          id={FORM_ID}
+          className={styles.form}
+          onSubmit={() => setErrorDismissed(false)}
+        >
           <input type="hidden" name={PLACEMENT_FIELDS.pushUpsMax} value={draft.pushUps} />
           <input type="hidden" name={PLACEMENT_FIELDS.squats60s} value={draft.squats} />
           <input type="hidden" name={PLACEMENT_FIELDS.plankSec} value={seconds} />

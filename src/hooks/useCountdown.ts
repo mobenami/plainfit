@@ -24,9 +24,14 @@ export function useCountdown(durationSec: number, onFinish?: () => void) {
   useEffect(() => {
     if (status !== 'running' || startedAt === null) return
     const endAt = startedAt + durationSec * 1000
+    // The interval and visibilitychange can both fire before React re-renders
+    // and cleans up this effect: finish (and call onFinish) only once.
+    let finished = false
     const tick = () => {
+      if (finished) return
       const t = Date.now()
       if (t >= endAt) {
+        finished = true
         setFrozenAt(endAt)
         setStatus('finished')
         onFinishRef.current?.()

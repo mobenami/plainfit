@@ -89,6 +89,22 @@ describe('SquatsScreen (spec AC12–AC16)', () => {
     expect(await screen.findByRole('spinbutton', { name: 'Squats done' })).toHaveValue(25)
   })
 
+  it('restarts the timer after coming back from the plank step', async () => {
+    const { user } = await openSquats()
+    await user.click(screen.getByRole('button', { name: 'Start timer' }))
+    advance(60_000)
+    await setStepper(user, 'Squats done', 25)
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('heading', { name: 'Plank hold' })
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Restart timer' }))
+    expect(screen.getByRole('timer', { name: 'Time left' })).toHaveTextContent('60 s')
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    advance(60_000)
+    expect(screen.getByText("Time's up")).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Squats done' })).toHaveValue(25)
+  })
+
   it('goes back to push-ups with the value kept', async () => {
     const { user } = await openSquats()
     await user.click(screen.getByRole('link', { name: 'Back' }))

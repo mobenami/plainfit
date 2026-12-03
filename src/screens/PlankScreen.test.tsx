@@ -98,6 +98,22 @@ describe('PlankScreen (spec AC17–AC20, AC25)', () => {
     expect(await db.userPrograms.count()).toBe(1)
   })
 
+  it('hides the old error after Restart, until the next save fails', async () => {
+    vi.mocked(saveOnboarding).mockRejectedValueOnce(new Error('QuotaExceededError'))
+    const { user } = await openPlank()
+    await timePlank(user, 40)
+    await user.click(screen.getByRole('button', { name: 'See my program' }))
+    await screen.findByRole('alert')
+
+    await user.click(screen.getByRole('button', { name: 'Restart' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    advance(30_000)
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'See my program' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
   it('goes back to squats', async () => {
     const { user, router } = await openPlank()
     await user.click(screen.getByRole('link', { name: 'Back' }))

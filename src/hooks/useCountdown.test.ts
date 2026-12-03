@@ -79,6 +79,19 @@ describe('useCountdown (spec AC13, AC14, AC18a)', () => {
     expect(result.current.remaining).toBe(40)
   })
 
+  it('calls onFinish once when an interval tick and visibilitychange land together', () => {
+    const { result, onFinish } = setup()
+    act(() => result.current.start())
+    vi.setSystemTime(Date.now() + 75_000)
+    // Both events in one act: neither sees the re-render that ends the effect.
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      vi.advanceTimersByTime(250)
+    })
+    expect(result.current.status).toBe('finished')
+    expect(onFinish).toHaveBeenCalledTimes(1)
+  })
+
   it('shows finished when the countdown ran out while hidden', () => {
     const { result, onFinish } = setup()
     act(() => result.current.start())

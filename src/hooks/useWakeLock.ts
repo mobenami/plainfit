@@ -20,11 +20,16 @@ export function useWakeLock(active: boolean): WakeLockState {
     const markUnavailable = () => {
       if (!cancelled) setState('unavailable')
     }
+    // Releasing a lock we are dropping anyway: if it fails, the browser frees
+    // it when the page is hidden or closed, and no UI state depends on it.
+    const forgetLock = () => {
+      sentinel = null
+    }
     const request = () => {
       if (document.visibilityState !== 'visible') return
       navigator.wakeLock.request('screen').then((s) => {
         if (cancelled) {
-          s.release().catch(markUnavailable)
+          s.release().catch(forgetLock)
           return
         }
         sentinel = s
@@ -40,7 +45,7 @@ export function useWakeLock(active: boolean): WakeLockState {
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
-      sentinel?.release().catch(markUnavailable)
+      sentinel?.release().catch(forgetLock)
       setState('off')
     }
   }, [active, supported])

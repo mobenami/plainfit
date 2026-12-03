@@ -46,12 +46,13 @@ export async function plankAction({
 }: ActionFunctionArgs): Promise<PlankActionData | Response> {
   const results = parsePlacementForm(await request.formData())
   if (!results) return { error: 'save-failed' }
-  const assignment = assignProgram(results, catalog)
   try {
+    const assignment = assignProgram(results, catalog)
     await saveOnboarding({ results, assignment, now: new Date() })
   } catch {
-    // The write failed (storage full, blocked, evicted). Nothing was saved, as
-    // the transaction rolled back; the screen shows the save error and a retry.
+    // Assignment or the write failed (storage full, blocked, evicted). Nothing
+    // was saved, as the transaction rolled back; the screen shows the save
+    // error and a retry.
     return { error: 'save-failed' }
   }
   return redirect('/onboarding/result')
