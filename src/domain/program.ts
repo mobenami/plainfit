@@ -1,0 +1,32 @@
+// A program's days with the exercise each slot resolves to at the user's chain levels.
+
+import type { Catalog, Exercise } from '../data/catalog/types'
+import type { ChainLevel } from './placement'
+
+export interface DayPlan {
+  dayCode: string
+  dayName: string
+  exercises: Exercise[]
+}
+
+export function dayExercises(
+  programSlug: string,
+  chainLevels: ChainLevel[],
+  catalog: Catalog,
+): DayPlan[] {
+  const days = catalog.programDays
+    .filter((d) => d.programSlug === programSlug)
+    .toSorted((a, b) => a.dayCode.localeCompare(b.dayCode))
+  return days.map((day) => {
+    const exercises = catalog.programSlots
+      .filter((s) => s.programSlug === programSlug && s.dayCode === day.dayCode)
+      .toSorted((a, b) => a.position - b.position)
+      .map((slot) => {
+        const level = chainLevels.find((c) => c.chain === slot.chain)?.level ?? slot.defaultLevel
+        const exercise = catalog.exercises.find((e) => e.chain === slot.chain && e.level === level)
+        if (!exercise) throw new Error(`No exercise for chain ${slot.chain} at level ${level}`)
+        return exercise
+      })
+    return { dayCode: day.dayCode, dayName: day.name, exercises }
+  })
+}

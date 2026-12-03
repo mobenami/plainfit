@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export type TimerStatus = 'idle' | 'running' | 'stopped' | 'finished'
+
+const TICK_MS = 250
+
+/**
+ * A countdown measured from timestamps, so a hidden tab or a locked phone
+ * loses no time: the interval only triggers re-renders. `remaining` rounds up,
+ * so it reads the full duration at start and 0 only once finished.
+ * `onFinish` runs once when the countdown reaches 0 (not when stopped).
+ */
+export function useCountdown(durationSec: number, onFinish?: () => void) {
+  const [status, setStatus] = useState<TimerStatus>('idle')
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [frozenAt, setFrozenAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const onFinishRef = useRef(onFinish)
+
+  useEffect(() => {
+    onFinishRef.current = onFinish
+  })
+
+  useEffect(() => {
+    if (status !== 'running' || startedAt === null) return
+    const endAt = startedAt + durationSec * 1000
+    // The interval and visibilitychange can both fire before React re-renders
+    // and cleans up this effect: finish (and call onFinish) only once.
+    let finished = false
+    const tick = () => {
+      if (finished) return
+      const t = Date.now()
+      if (t >= endAt) {
+        finished = true
+        setFrozenAt(endAt)
+        setStatus('finished')
+        onFinishRef.current?.()
+      } else {
+        setNow(t)
+      }
+    }
+    const id = setInterval(tick, TICK_MS)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [status, startedAt, durationSec])
+
+  const elapsedMs = startedAt === null ? 0 : (frozenAt ?? now) - startedAt
+  const remaining = Math.max(0, Math.ceil(durationSec - elapsedMs / 1000))
+
+  const start = useCallback(() => {
+    const t = Date.now()
+    setStartedAt(t)
+    setNow(t)
+    setFrozenAt(null)
+    setStatus('running')
+  }, [])
+
+  const stop = useCallback(() => {
+    if (status !== 'running') return
+    setFrozenAt(Date.now())
+    setStatus('stopped')
+  }, [status])
+
+  return { status, remaining, start, stop, restart: start }
+}

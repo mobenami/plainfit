@@ -10,6 +10,7 @@
   --color-text-muted: #94a3b8;
   --color-accent: #22c55e;
   --color-danger: #ef4444;
+  --color-danger-surface: #450a0a;
 
   /* Spacing (4px scale) */
   --space-1: 0.25rem;
@@ -26,10 +27,16 @@
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.5rem;
   --font-size-2xl: 2rem;
+  --font-size-3xl: 2.5rem;
+  --font-size-timer: 4.5rem; /* the one number that matters: largest text on screen */
   --font-weight-regular: 400;
   --font-weight-bold: 700;
 
   /* Shape and touch */
   --radius-md: 0.75rem;
+  --border-width: 2px;
   --tap-target-min: 3rem; /* 48px: usable mid-workout */
+
+  /* Layout */
+  --content-max-width: 32rem;
 }

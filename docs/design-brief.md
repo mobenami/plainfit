@@ -12,7 +12,7 @@ UI direction for PlainFit. Read this before building or changing any screen.
 2. **One thing at a time.** The workout player shows one exercise and one set. Secondary information (cues, the rest of the workout) is a tap away, not on screen.
 3. **Calm and plain.** Dark theme only, one accent color. The accent marks the primary action and progress, not decoration.
 4. **Honest progress.** Show real numbers from history (reps, seconds, levels, streak). No fake celebration; a level-up is worth one clear, short moment.
-5. **Safe by default.** Health-check and "Too hard / pain" paths are always visible and never shamed. Stopping is a normal action.
+5. **Safe by default.** The "Too hard / pain" path is always visible and never shamed. Stopping is a normal action.
 6. **Offline is normal.** Never block on the network. Sync status is quiet and never interrupts a workout.
 7. **Accessible.** Every control has a visible focus ring and an accessible name. Timers don't rely on sound alone (sound plus vibration plus visual). Respect `prefers-reduced-motion`.
 
@@ -27,11 +27,16 @@ UI direction for PlainFit. Read this before building or changing any screen.
 
 ## Components
 
-Not built yet. When the first ones land, document each here: purpose, variants, when to use it, accessibility notes. Expected early components:
-- **Button**: primary (one per screen, full width at the bottom), secondary, danger. Async actions show a busy state and can't be double-tapped.
-- **Stepper** for logging a result: large − and + buttons around the number, prefilled with the target, so a typical set is logged with a single tap.
+Each component lives in `src/components/`. Built:
+- **Screen**: the page frame. A single centered column (capped at `--content-max-width`) with an `actions` slot pinned to the bottom (thumb zone). Use it for every screen.
+- **ScreenHeader**: the screen's single `h1`, with an optional top-left "Back" link (accessible name "Back", arrow hidden from screen readers). Use it on every step that has somewhere to go back to.
+- **Button**: `primary` (accent fill, full width) and `secondary` (outlined). One primary per screen, in the `Screen` actions. `busy` sets `aria-busy` and ignores taps, so an async action can't be double-submitted. Visible focus ring.
+- **Stepper**: a labelled whole-number input (role `spinbutton`) between large "Decrease" and "Increase" buttons (accessible names; − and + shown). Clamps to `min`/`max` (default 0–999); typed values outside the range are clamped, a cleared field is `min`. One per screen, so the button names stay unambiguous. In the workout player it is prefilled with the target, so a typical set is logged with a single tap.
+- **Timer**: the large readout for countdowns and stopwatches, `role="timer"` with an `aria-label` ("Time left", "Time held"), text "`<n> s`", sized with `--font-size-timer` so it is the largest text on screen. Timing comes from the `useCountdown` and `useStopwatch` hooks (timestamp-based, so a locked phone loses no time). `useWakeLock` keeps the screen awake while a timer runs. At the end of a countdown: one short tone (`playTone`), vibration where supported (`vibrate`) and a visual change.
+
+Expected later:
+- **Button** `danger` variant for stop and delete.
 - **Rating** (easy / good / hard): a three-option toggle group (`aria-pressed`).
-- **Timer** for rest and timed holds: a large countdown that keeps the screen awake. At the end: one short tone, vibration where supported, and a visual change (see Decisions).
 - **ConfirmDialog** for quitting a workout or deleting data. Focus starts on the safe option.
 
 ## Tone of UI copy
@@ -57,9 +62,9 @@ Not built yet. When the first ones land, document each here: purpose, variants, 
 ## Decisions
 
 ### Brand
-- **Accent:** the green in `tokens.css` (`--color-accent`) on the dark slate background. It reads well in dim rooms and means "go / progress". Use red (`--color-danger`) only for pain, stop and delete.
+- **Accent:** the green in `tokens.css` (`--color-accent`) on the dark slate background. It reads well in dim rooms and means "go / progress". Inside the app, use red (`--color-danger`) only for pain, stop and delete. The icon's orange-to-pink gradient is for the icon only; it doesn't become a UI color.
 - **Wordmark:** "PlainFit" in the system font, bold. No custom logo font, which keeps the "plain" in the name and loads instantly offline.
-- **Icon:** the green "P" on a dark rounded square (`public/favicon.svg`) is the v1 icon. It stays legible at 48 px and as a maskable icon. Replace it only with a real brand mark, never with stock fitness clip-art.
+- **Icon:** a white house roof over a figure doing a jumping jack, on a rounded square with an orange-to-pink gradient (`public/favicon.svg`), is the v1 icon. Keep it legible at 48 px and as a maskable icon. The manifest's theme and background color stay the dark slate (`#0f172a`), matching the app, not the icon.
 
 ### Theme
 - **Dark theme only** in v1. No light theme and no theme toggle. `color-scheme: dark` is set in `global.css`.

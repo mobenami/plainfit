@@ -1,0 +1,31 @@
+.button {
+  width: 100%;
+  min-height: var(--tap-target-min);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}
+
+.button[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-bg);
+  border: none;
+}
+
+.secondary {
+  background: transparent;
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-surface);
+}

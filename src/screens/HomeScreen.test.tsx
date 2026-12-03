@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { HomeScreen } from './HomeScreen'
+import { renderRoute, seedProgram } from '../test/renderRoute'
 
-describe('HomeScreen', () => {
-  it('shows the app name as the page heading', () => {
-    render(<HomeScreen />)
-    expect(screen.getByRole('heading', { level: 1, name: 'PlainFit' })).toBeInTheDocument()
+describe('HomeScreen (spec AC30)', () => {
+  it('shows the saved program and the next workout, with no workout button yet', async () => {
+    await seedProgram({ pushUpsMax: 10, squats60s: 30, plankSec: 60 })
+    renderRoute('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'PlainFit' })).toBeInTheDocument()
+    expect(screen.getByText('Intermediate Full Body')).toBeInTheDocument()
+    expect(screen.getByText('Next workout: Full Body A')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

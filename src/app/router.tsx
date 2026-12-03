@@ -1,7 +1,36 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, type RouteObject } from 'react-router'
 import { HomeScreen } from '../screens/HomeScreen'
+import { OnboardingIntroScreen } from '../screens/OnboardingIntroScreen'
+import { PlacementResultScreen } from '../screens/PlacementResultScreen'
+import { PlankScreen } from '../screens/PlankScreen'
+import { PushUpsScreen } from '../screens/PushUpsScreen'
+import { SquatsScreen } from '../screens/SquatsScreen'
+import { homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
+import { OnboardingLayout } from './OnboardingLayout'
+import { RouteError } from './RouteError'
 
 // All routes live here. Add a screen in src/screens/ and register it below.
-export const routes = [{ path: '/', element: <HomeScreen /> }]
+export const routes: RouteObject[] = [
+  {
+    errorElement: <RouteError />,
+    // Local data loads fast; render an empty frame meanwhile, never a spinner.
+    hydrateFallbackElement: <main />,
+    children: [
+      { path: '/', loader: homeLoader, element: <HomeScreen /> },
+      { path: '/onboarding/result', loader: resultLoader, element: <PlacementResultScreen /> },
+      {
+        path: '/onboarding',
+        loader: requireNoProgramLoader,
+        element: <OnboardingLayout />,
+        children: [
+          { index: true, element: <OnboardingIntroScreen /> },
+          { path: 'push-ups', element: <PushUpsScreen /> },
+          { path: 'squats', element: <SquatsScreen /> },
+          { path: 'plank', action: plankAction, element: <PlankScreen /> },
+        ],
+      },
+    ],
+  },
+]
 
 export const router = createBrowserRouter(routes)

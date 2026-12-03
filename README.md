@@ -4,7 +4,7 @@ Simple bodyweight workouts at home: a local-first PWA that places you with a sho
 
 ## Setup
 
-Requires Node.js 22.12+ (24 recommended).
+Requires Node.js 22.18+ (24 recommended).
 
 ```bash
 npm install

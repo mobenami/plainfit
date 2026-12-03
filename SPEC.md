@@ -27,7 +27,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
 
 ## User flow
-1. **Onboarding:** short health check (PAR-Q style; any "yes" → recommend seeing a doctor first, allow to continue), then the placement test (max push-ups, squats in 60 s, plank hold).
+1. **Onboarding:** the placement test (max push-ups, squats in 60 s, plank hold). There is no health check (removed 2026-12-03).
 2. **Program assignment** (rules in seed header):
    - beginner if push < 6 OR squats < 20 OR plank < 30
    - advanced if push ≥ 25 AND squats ≥ 45 AND plank ≥ 90
@@ -55,8 +55,8 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 
 ## Milestones
 1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare.
-2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test.
-3. Workout player + rest timer + local logging (Dexie).
+2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test; placement result, program and chain levels saved locally (Dexie).
+3. Workout player + rest timer + local workout logging (Dexie).
 4. Progression module with unit tests (Vitest); home + history screens.
 5. Supabase auth, user tables with RLS, sync (upload local on first login, then two-way).
 6. Polish: install prompt / iOS install instructions, offline QA, Lighthouse PWA audit.
