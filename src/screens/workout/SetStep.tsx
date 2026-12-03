@@ -1,0 +1,126 @@
+import { useState } from 'react'
+import { Button } from '../../components/Button'
+import { Screen } from '../../components/Screen'
+import { Stepper } from '../../components/Stepper'
+import { Timer } from '../../components/Timer'
+import type { Exercise } from '../../data/catalog/types'
+import { formatAmount } from '../../domain/workout'
+import { CuesToggle } from './CuesToggle'
+import { useTimedSet } from './useTimedSet'
+import styles from './Workout.module.css'
+
+interface SetStepProps {
+  exercise: Exercise
+  exerciseNumber: number
+  exerciseCount: number
+  setNumber: number
+  setCount: number
+  target: number
+  busy: boolean
+  /** Show the set's save error (spec AC21). */
+  saveFailed: boolean
+  onLog: (result: number) => void
+  onTooHard: () => void
+  onEnd: () => void
+  /** Tone (if sound is on) and vibration at the end of a countdown. */
+  onCue: () => void
+}
+
+/** One set: progress, exercise, target, the result input and "Log set" (spec AC6-AC11). */
+export function SetStep(props: SetStepProps) {
+  const { exercise, target } = props
+  const seconds = exercise.measure === 'seconds'
+  const eachSide = exercise.perSide ? ' each side' : ''
+  const [reps, setReps] = useState(target)
+  const timed = useTimedSet(target, exercise.perSide, props.onCue)
+
+  const logButton = (result: number) => (
+    <Button busy={props.busy} onClick={() => props.onLog(result)}>
+      Log set
+    </Button>
+  )
+  const tooHard = (
+    <Button variant="secondary" onClick={props.onTooHard}>
+      Too hard / pain
+    </Button>
+  )
+
+  let actions
+  if (!seconds) {
+    actions = (
+      <>
+        {tooHard}
+        {logButton(reps)}
+      </>
+    )
+  } else if (timed.phase === 'running') {
+    actions = (
+      <>
+        {tooHard}
+        <Button onClick={timed.stop}>Stop</Button>
+      </>
+    )
+  } else if (timed.phase === 'done') {
+    actions = (
+      <>
+        {tooHard}
+        <Button variant="secondary" onClick={timed.restart}>
+          Restart
+        </Button>
+        {logButton(timed.held)}
+      </>
+    )
+  } else {
+    actions = (
+      <>
+        {tooHard}
+        <Button onClick={timed.start}>Start</Button>
+      </>
+    )
+  }
+
+  return (
+    <Screen actions={actions}>
+      <div className={styles.topBar}>
+        <button type="button" className={styles.endButton} onClick={props.onEnd}>
+          End workout
+        </button>
+      </div>
+      <div className={styles.progress}>
+        <p>
+          Exercise {props.exerciseNumber} of {props.exerciseCount}
+        </p>
+        <p>
+          Set {props.setNumber} of {props.setCount}
+        </p>
+      </div>
+      <div>
+        <h1 className={styles.heading}>{exercise.name}</h1>
+        <p className={styles.muted}>Level {exercise.level}</p>
+      </div>
+      <div>
+        <p className={styles.targetLabel}>Target</p>
+        <p className={styles.target} data-testid="set-target">
+          {formatAmount(target, exercise.measure, exercise.perSide)}
+        </p>
+      </div>
+      {exercise.cues && <CuesToggle cue={exercise.cues} />}
+      {seconds && exercise.perSide && timed.phase !== 'done' && (
+        <p className={styles.side}>{timed.side === 'left' ? 'Left side' : 'Right side'}</p>
+      )}
+      {seconds && timed.timerShown && <Timer label="Time left" seconds={timed.remaining} />}
+      {seconds && timed.timeUp && timed.phase !== 'running' && (
+        <p className={styles.status}>Time&apos;s up</p>
+      )}
+      {!seconds && <Stepper label={`Reps done${eachSide}`} value={reps} onChange={setReps} />}
+      {seconds && timed.phase === 'done' && (
+        <Stepper label={`Seconds held${eachSide}`} value={timed.held} onChange={timed.setHeld} />
+      )}
+      {props.saveFailed && (
+        <p role="alert" className={styles.alert}>
+          Couldn&apos;t save this set on this device. Try again.
+        </p>
+      )}
+    </Screen>
+  )
+}

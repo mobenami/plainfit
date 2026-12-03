@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState } from 'react'
+import { useFetcher, useLoaderData } from 'react-router'
+import type { WorkoutActionData, WorkoutData, WorkoutIntent } from '../app/workoutRoute'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { exerciseAt, exerciseBySlug, slotAt } from '../data/catalog'
+import { useWakeLock } from '../hooks/useWakeLock'
+import { playTone, vibrate } from '../platform/feedback'
+import { currentStep, isLastSlot, type Rating, type SessionPlanEntry } from '../domain/workout'
+import { RatingStep } from './workout/RatingStep'
+import { RestStep } from './workout/RestStep'
+import { SetStep } from './workout/SetStep'
+
+const SAVE_WORKOUT_FAILED = "Couldn't save your workout on this device. Try again."
+
+interface Pending {
+  intent: WorkoutIntent
+  /** Rest to show after a successful write, if a set comes next. */
+  restSec?: number
+}
+
+/**
+ * The workout player (spec AC6-AC24). The current step is always derived from
+ * the saved session, so a reload resumes where the user left off. Only the
+ * rest countdown, the open dialog and in-progress inputs live in memory.
+ */
+export function WorkoutScreen() {
+  const { session, sets, soundOn } = useLoaderData<WorkoutData>()
+  useWakeLock(true)
+  const fetcher = useFetcher<WorkoutActionData>()
+  const soundFetcher = useFetcher<WorkoutActionData>()
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [seenData, setSeenData] = useState(fetcher.data)
+  const [failed, setFailed] = useState<WorkoutIntent | null>(null)
+  const [rest, setRest] = useState<{ id: number; restSec: number } | null>(null)
+  const [dialog, setDialog] = useState<'end' | 'too-hard' | null>(null)
+
+  const step = currentStep(session.plan, sets, session.skipped)
+
+  // A write settled and the loader revalidated: show rest, or the error.
+  // (Adjusting state while rendering, as React recommends over an effect.)
+  if (fetcher.state === 'idle' && fetcher.data !== seenData) {
+    setSeenData(fetcher.data)
+    if (pending) {
+      setPending(null)
+      if (fetcher.data && 'ok' in fetcher.data) {
+        setDialog(null)
+        if (pending.restSec !== undefined && step.kind === 'set') {
+          setRest({ id: (rest?.id ?? 0) + 1, restSec: pending.restSec })
+        }
+      } else {
+        setFailed(pending.intent)
+      }
+    }
+  }
+
+  // The switch shows the choice at once; if saving it fails, the loader still
+  // holds the old value, so the switch goes back to it.
+  const sound = soundFetcher.formData ? soundFetcher.formData.get('value') === 'on' : soundOn
+  const soundFailed =
+    soundFetcher.state === 'idle' && soundFetcher.data !== undefined && 'error' in soundFetcher.data
+  const soundRef = useRef(sound)
+  useEffect(() => {
+    soundRef.current = sound
+  })
+
+  const busy = fetcher.state !== 'idle'
+  const submit = (fields: Record<string, string | number>, next: Pending) => {
+    if (busy) return
+    setPending(next)
+    setFailed(null)
+    void fetcher.submit({ ...fields, intent: next.intent, sessionId: session.id }, { method: 'post' })
+  }
+
+  const cue = () => {
+    if (soundRef.current) playTone()
+    vibrate()
+  }
+  const changeSound = (on: boolean) => {
+    void soundFetcher.submit(
+      { intent: 'sound', value: on ? 'on' : 'off', sessionId: session.id },
+      { method: 'post' },
+    )
+  }
+
+  const plan = session.plan.toSorted((a, b) => a.position - b.position)
+  const entryAt = (position: number): SessionPlanEntry => {
+    const entry = plan.find((e) => e.position === position)
+    if (!entry) throw new Error(`No plan entry at position ${position}`)
+    return entry
+  }
+  const restSecAt = (position: number) =>
+    slotAt(session.programSlug, session.dayCode, position).restSec
+  const isLast = (position: number) => isLastSlot(plan, session.skipped, position)
+
+  const closeDialog = () => {
+    setDialog(null)
+    setFailed(null)
+  }
+
+  if (rest && step.kind === 'set') {
+    const next = entryAt(step.position)
+    return (
+      <RestStep
+        key={rest.id}
+        restSec={rest.restSec}
+        upNext={`Up next: ${exerciseBySlug(next.exerciseSlug).name}, set ${step.setNumber} of ${next.sets}`}
+        soundOn={sound}
+        soundFailed={soundFailed}
+        onSoundChange={changeSound}
+        onCue={cue}
+        onDone={() => setRest(null)}
+      />
+    )
+  }
+
+  if (step.kind === 'set') {
+    const entry = entryAt(step.position)
+    const exercise = exerciseBySlug(entry.exerciseSlug)
+    const last = isLast(entry.position)
+    const lastSetOfSlot = step.setNumber === entry.sets
+    const easier = exercise.level > 1 ? exerciseAt(exercise.chain, exercise.level - 1) : null
+    return (
+      <>
+        <SetStep
+          key={`${entry.position}-${step.setNumber}-${entry.exerciseSlug}`}
+          exercise={exercise}
+          exerciseNumber={plan.indexOf(entry) + 1}
+          exerciseCount={plan.length}
+          setNumber={step.setNumber}
+          setCount={entry.sets}
+          target={entry.target}
+          busy={busy}
+          saveFailed={failed === 'log-set'}
+          onCue={cue}
+          onEnd={() => setDialog('end')}
+          onTooHard={() => setDialog('too-hard')}
+          onLog={(result) =>
+            submit(
+              { position: entry.position, setNumber: step.setNumber, result },
+              // After the slot's last set the rating comes first, then rest.
+              { intent: 'log-set', restSec: lastSetOfSlot ? undefined : restSecAt(entry.position) },
+            )
+          }
+        />
+        {dialog === 'too-hard' && easier && (
+          <ConfirmDialog
+            title="Switch to an easier variant?"
+            confirmLabel="Switch to easier"
+            cancelLabel="Cancel"
+            busy={busy}
+            error={failed === 'too-hard' ? SAVE_WORKOUT_FAILED : null}
+            onCancel={closeDialog}
+            onConfirm={() =>
+              submit({ position: entry.position, fromSlug: exercise.slug }, { intent: 'too-hard' })
+            }
+          >
+            <p>If something hurts, stop. Sharp or lasting pain is a reason to rest.</p>
+            <p>Next: {easier.name}.</p>
+          </ConfirmDialog>
+        )}
+        {dialog === 'too-hard' && !easier && (
+          <ConfirmDialog
+            title="Skip this exercise?"
+            confirmLabel="Skip exercise"
+            cancelLabel="Cancel"
+            busy={busy}
+            error={failed === 'skip' ? SAVE_WORKOUT_FAILED : null}
+            onCancel={closeDialog}
+            onConfirm={() =>
+              submit(
+                { position: entry.position, finish: last ? 'yes' : 'no' },
+                { intent: 'skip', restSec: last ? undefined : restSecAt(entry.position) },
+              )
+            }
+          >
+            <p>If something hurts, stop. Sharp or lasting pain is a reason to rest.</p>
+            <p>This is the easiest variant.</p>
+          </ConfirmDialog>
+        )}
+        {dialog === 'end' && (
+          <ConfirmDialog
+            title="End workout?"
+            confirmLabel="End workout"
+            cancelLabel="Keep going"
+            confirmVariant="danger"
+            busy={busy}
+            error={failed === 'end' ? SAVE_WORKOUT_FAILED : null}
+            onCancel={closeDialog}
+            onConfirm={() => submit({}, { intent: 'end' })}
+          >
+            <p>{sets.length > 0 ? "Sets you've logged are saved." : 'Nothing is logged yet.'}</p>
+          </ConfirmDialog>
+        )}
+      </>
+    )
+  }
+
+  // The rating step. "done" only happens if ending failed after the last
+  // rating was saved: show that rating again so "Finish workout" can retry.
+  const position = step.kind === 'rating' ? step.position : (plan.at(-1)?.position ?? 0)
+  const entry = entryAt(position)
+  const last = isLast(position)
+  return (
+    <RatingStep
+      key={position}
+      exerciseName={exerciseBySlug(entry.exerciseSlug).name}
+      last={last}
+      busy={busy}
+      saveFailed={failed === 'rate'}
+      onSubmit={(rating: Rating) =>
+        submit(
+          { position, rating, finish: last ? 'yes' : 'no' },
+          { intent: 'rate', restSec: last ? undefined : restSecAt(position) },
+        )
+      }
+    />
+  )
+}

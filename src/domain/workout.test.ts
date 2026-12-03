@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import {
+  currentStep,
+  formatAmount,
+  isLastSlot,
+  nextDayCode,
+  summaryLines,
+  type LoggedSet,
+  type Rating,
+  type SessionPlanEntry,
+} from './workout'
+
+const plan: SessionPlanEntry[] = [
+  { position: 1, chain: 'squat', exerciseSlug: 'bodyweight_squat', baseSets: 2, sets: 2, target: 9 },
+  { position: 2, chain: 'push', exerciseSlug: 'knee_push_up', baseSets: 2, sets: 2, target: 6 },
+  { position: 3, chain: 'hinge', exerciseSlug: 'glute_bridge', baseSets: 2, sets: 2, target: 10 },
+]
+
+const set = (
+  position: number,
+  setNumber: number,
+  result: number,
+  rating: Rating | null = null,
+  slug = plan.find((e) => e.position === position)?.exerciseSlug ?? '',
+): LoggedSet => ({
+  slotPosition: position,
+  exerciseSlug: slug,
+  setNumber,
+  target: 0,
+  result,
+  rating,
+  createdAt: '2026-12-01T09:00:00.000Z',
+})
+
+describe('currentStep (spec AC12-AC14, AC18, AC22)', () => {
+  it.each<[string, LoggedSet[], number[], ReturnType<typeof currentStep>]>([
+    ['first set', [], [], { kind: 'set', position: 1, setNumber: 1 }],
+    ['mid-slot', [set(1, 1, 9)], [], { kind: 'set', position: 1, setNumber: 2 }],
+    ['all logged, unrated → rating', [set(1, 1, 9), set(1, 2, 9)], [], { kind: 'rating', position: 1 }],
+    [
+      'rated → next slot',
+      [set(1, 1, 9, 'good'), set(1, 2, 9, 'good')],
+      [],
+      { kind: 'set', position: 2, setNumber: 1 },
+    ],
+    [
+      'skipped slot passed over',
+      [set(1, 1, 9, 'good'), set(1, 2, 9, 'good'), set(2, 1, 3)],
+      [2],
+      { kind: 'set', position: 3, setNumber: 1 },
+    ],
+    [
+      'after a switch, set numbers carry on',
+      [set(1, 1, 9, 'good'), set(1, 2, 9, 'good'), set(2, 1, 4, null, 'knee_push_up')],
+      [],
+      { kind: 'set', position: 2, setNumber: 2 },
+    ],
+    [
+      'all done',
+      [1, 2, 3].flatMap((p) => [set(p, 1, 9, 'easy'), set(p, 2, 9, 'easy')]),
+      [],
+      { kind: 'done' },
+    ],
+  ])('%s', (_name, sets, skipped, expected) => {
+    expect(currentStep(plan, sets, skipped)).toEqual(expected)
+  })
+})
+
+describe('isLastSlot', () => {
+  it('is true for the last slot, or when every later slot is skipped', () => {
+    expect(isLastSlot(plan, [], 3)).toBe(true)
+    expect(isLastSlot(plan, [], 2)).toBe(false)
+    expect(isLastSlot(plan, [3], 2)).toBe(true)
+  })
+})
+
+describe('formatAmount (spec AC6, AC26)', () => {
+  it.each([
+    [9, 'reps', false, '9 reps'],
+    [12, 'reps', true, '12 reps each side'],
+    [20, 'seconds', false, '20 s'],
+    [20, 'seconds', true, '20 s each side'],
+  ] as const)('%i %s per side %s → %s', (amount, measure, perSide, expected) => {
+    expect(formatAmount(amount, measure, perSide)).toBe(expected)
+  })
+})
+
+describe('summaryLines (spec AC26)', () => {
+  it('gives one line per exercise, a switched slot in two, and omits slots with no sets', () => {
+    const sets = [
+      set(2, 1, 4, 'good', 'knee_push_up'),
+      set(1, 2, 8, 'good'),
+      set(1, 1, 9, 'good'),
+      set(2, 2, 6, 'good', 'incline_push_up'),
+    ]
+    expect(summaryLines(plan, sets)).toEqual([
+      { exerciseSlug: 'bodyweight_squat', results: [9, 8] },
+      { exerciseSlug: 'knee_push_up', results: [4] },
+      { exerciseSlug: 'incline_push_up', results: [6] },
+    ])
+  })
+})
+
+describe('nextDayCode (spec AC25)', () => {
+  it('alternates A and B', () => {
+    expect(nextDayCode('A')).toBe('B')
+    expect(nextDayCode('B')).toBe('A')
+  })
+})

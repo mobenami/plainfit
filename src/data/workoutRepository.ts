@@ -1,0 +1,377 @@
+// Workouts on this device: start a session, log sets, rate, "Too hard / pain",
+// end it and apply progression. Each multi-row write is one transaction.
+
+import { catalog, daySlots, exerciseAt, exerciseBySlug, slotAt } from './catalog'
+import type { PlacementTest } from './catalog/types'
+import {
+  db as defaultDb,
+  type PlacementResultRow,
+  type PlainFitDb,
+  type SetRow,
+  type UserChainLevelRow,
+  type WorkoutSessionRow,
+} from './db'
+import {
+  endOfSessionChanges,
+  isBreak,
+  isDeloadWeek,
+  planSession,
+  programWeek,
+  type LastSlotSession,
+} from '../domain/progression'
+import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
+
+export interface SessionWithSets {
+  session: WorkoutSessionRow
+  sets: SetRow[]
+}
+
+const PLACEMENT_FIELD: Record<PlacementTest, keyof Omit<PlacementResultRow, 'id' | 'takenAt'>> = {
+  push_ups_max: 'pushUpsMax',
+  squats_60s: 'squats60s',
+  plank_sec: 'plankSec',
+}
+
+/** The placement result for a chain while its level is still the one placement gave. */
+function placementValueFor(
+  level: UserChainLevelRow,
+  placement: PlacementResultRow | undefined,
+): number | null {
+  if (!placement || level.updatedAt !== placement.takenAt) return null
+  const rule = catalog.placementRules.find((r) => r.chain === level.chain)
+  return rule ? placement[PLACEMENT_FIELD[rule.test]] : null
+}
+
+/**
+ * The slot's last session in its counting history: same program, day and
+ * position, an ended session that didn't skip the slot, sets at the chain's
+ * current exercise logged since the chain's level last changed.
+ */
+function lastSlotSession(
+  ended: WorkoutSessionRow[],
+  setsBySession: Map<string, SetRow[]>,
+  position: number,
+  exerciseSlug: string,
+  levelSince: string,
+): LastSlotSession | null {
+  for (const session of ended) {
+    if (session.skipped.includes(position)) continue
+    const sets = (setsBySession.get(session.id) ?? [])
+      .filter(
+        (s) =>
+          s.slotPosition === position && s.exerciseSlug === exerciseSlug && s.createdAt >= levelSince,
+      )
+      .toSorted((a, b) => a.setNumber - b.setNumber)
+    const first = sets[0]
+    if (!first) continue
+    const entry = session.plan.find((e) => e.position === position)
+    if (!entry) continue
+    return {
+      target: first.target,
+      results: sets.map((s) => s.result),
+      rating: first.rating,
+      baseSets: entry.baseSets,
+      tooHard: session.levelChanges.some((c) => c.kind === 'too-hard' && c.position === position),
+    }
+  }
+  return null
+}
+
+async function activeSession(database: PlainFitDb): Promise<WorkoutSessionRow | undefined> {
+  return database.workoutSessions.where('status').equals('active').first()
+}
+
+/** Newest first. */
+function byEndedDesc(a: WorkoutSessionRow, b: WorkoutSessionRow): number {
+  return (b.endedAt ?? '').localeCompare(a.endedAt ?? '')
+}
+
+/**
+ * Starts the next workout and fixes its plan (AC2, AC30-AC40). With a workout
+ * already in progress it returns that one instead (no second session).
+ */
+export async function startSession(now: Date, database: PlainFitDb = defaultDb): Promise<string> {
+  return database.transaction(
+    'rw',
+    [
+      database.userPrograms,
+      database.userChainLevels,
+      database.placementResults,
+      database.workoutSessions,
+      database.sets,
+    ],
+    async () => {
+      const existing = await activeSession(database)
+      if (existing) return existing.id
+      const program = await database.userPrograms.toCollection().first()
+      if (!program) throw new Error('No program to start a workout from')
+      const placement = await database.placementResults.orderBy('takenAt').last()
+      const levels = await database.userChainLevels.toArray()
+      const ended = (await database.workoutSessions.where('status').equals('ended').toArray()).toSorted(
+        byEndedDesc,
+      )
+      const sameDay = ended.filter(
+        (s) => s.programSlug === program.programSlug && s.dayCode === program.nextDayCode,
+      )
+      const sets = await database.sets.where('sessionId').anyOf(sameDay.map((s) => s.id)).toArray()
+      const setsBySession = new Map<string, SetRow[]>()
+      for (const set of sets) {
+        setsBySession.set(set.sessionId, [...(setsBySession.get(set.sessionId) ?? []), set])
+      }
+
+      const slots = daySlots(program.programSlug, program.nextDayCode).map((slot) => {
+        const levelRow = levels.find((l) => l.chain === slot.chain)
+        if (!levelRow) throw new Error(`No level for chain ${slot.chain}`)
+        const exercise = exerciseAt(slot.chain, levelRow.level)
+        return {
+          slot,
+          level: levelRow.level,
+          placementValue: placementValueFor(levelRow, placement),
+          last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt),
+        }
+      })
+      const lastEnded = ended[0]?.endedAt
+      const plan = planSession(
+        slots,
+        {
+          onBreak: isBreak(lastEnded ? new Date(lastEnded) : null, now),
+          deload: isDeloadWeek(programWeek(new Date(program.startedAt), now)),
+        },
+        catalog,
+      )
+      const id = crypto.randomUUID()
+      await database.workoutSessions.add({
+        id,
+        programSlug: program.programSlug,
+        dayCode: program.nextDayCode,
+        status: 'active',
+        startedAt: now.toISOString(),
+        endedAt: null,
+        plan,
+        skipped: [],
+        levelChanges: [],
+      })
+      return id
+    },
+  )
+}
+
+/** The workout in progress with its logged sets, or null. */
+export async function getActiveSession(
+  database: PlainFitDb = defaultDb,
+): Promise<SessionWithSets | null> {
+  return database.transaction('r', [database.workoutSessions, database.sets], async () => {
+    const session = await activeSession(database)
+    if (!session) return null
+    const sets = await database.sets.where('sessionId').equals(session.id).toArray()
+    return { session, sets }
+  })
+}
+
+/** The most recently ended workout with its sets, or null. */
+export async function getLatestEndedSession(
+  database: PlainFitDb = defaultDb,
+): Promise<SessionWithSets | null> {
+  return database.transaction('r', [database.workoutSessions, database.sets], async () => {
+    const session = await database.workoutSessions.orderBy('endedAt').last()
+    if (!session) return null
+    const sets = await database.sets.where('sessionId').equals(session.id).toArray()
+    return { session, sets }
+  })
+}
+
+async function requireActive(database: PlainFitDb, sessionId: string): Promise<WorkoutSessionRow> {
+  const session = await database.workoutSessions.get(sessionId)
+  if (!session || session.status !== 'active') throw new Error('No workout in progress with that id')
+  return session
+}
+
+/**
+ * Saves one set (AC21). Idempotent: logging a set that already exists does
+ * nothing, so a double tap can't write it twice. A set that isn't the next
+ * one to log is refused.
+ */
+export async function logSet(
+  input: { sessionId: string; position: number; setNumber: number; result: number },
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<void> {
+  await database.transaction('rw', [database.workoutSessions, database.sets], async () => {
+    const session = await requireActive(database, input.sessionId)
+    const sets = await database.sets.where('sessionId').equals(session.id).toArray()
+    const already = sets.some(
+      (s) => s.slotPosition === input.position && s.setNumber === input.setNumber,
+    )
+    if (already) return
+    const step = currentStep(session.plan, sets, session.skipped)
+    if (step.kind !== 'set' || step.position !== input.position || step.setNumber !== input.setNumber) {
+      throw new Error('That set is not the next one to log')
+    }
+    const entry = session.plan.find((e) => e.position === input.position)
+    if (!entry) throw new Error(`No plan entry at position ${input.position}`)
+    await database.sets.add({
+      id: crypto.randomUUID(),
+      sessionId: session.id,
+      slotPosition: input.position,
+      exerciseSlug: entry.exerciseSlug,
+      setNumber: input.setNumber,
+      target: entry.target,
+      result: input.result,
+      rating: null,
+      createdAt: now.toISOString(),
+    })
+  })
+}
+
+/** Writes the exercise's rating onto all of its sets in this session (AC13). */
+export async function rateExercise(
+  input: { sessionId: string; position: number; rating: Rating },
+  database: PlainFitDb = defaultDb,
+): Promise<void> {
+  await database.transaction('rw', [database.workoutSessions, database.sets], async () => {
+    const session = await requireActive(database, input.sessionId)
+    await database.sets
+      .where('sessionId')
+      .equals(session.id)
+      .filter((s) => s.slotPosition === input.position)
+      .modify({ rating: input.rating })
+  })
+}
+
+/**
+ * "Too hard / pain" above level 1 (AC18): lowers the chain one level now and
+ * switches the slot to the easier variant at target_min. Idempotent: if the
+ * slot is no longer on `fromSlug`, a repeated tap changes nothing.
+ */
+export async function switchToEasier(
+  input: { sessionId: string; position: number; fromSlug: string },
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<void> {
+  await database.transaction(
+    'rw',
+    [database.workoutSessions, database.userChainLevels],
+    async () => {
+      const session = await requireActive(database, input.sessionId)
+      const entry = session.plan.find((e) => e.position === input.position)
+      if (!entry) throw new Error(`No plan entry at position ${input.position}`)
+      if (entry.exerciseSlug !== input.fromSlug) return
+      const current = exerciseBySlug(entry.exerciseSlug)
+      if (current.level <= 1) throw new Error('Already at the easiest variant')
+      const easier = exerciseAt(current.chain, current.level - 1)
+      const slot = slotAt(session.programSlug, session.dayCode, input.position)
+      await database.userChainLevels.put({
+        chain: current.chain,
+        level: easier.level,
+        updatedAt: now.toISOString(),
+      })
+      const change: LevelChange = {
+        kind: 'too-hard',
+        position: input.position,
+        chain: current.chain,
+        fromSlug: current.slug,
+        toSlug: easier.slug,
+      }
+      await database.workoutSessions.update(session.id, {
+        plan: session.plan.map((e) =>
+          e.position === input.position
+            ? { ...e, exerciseSlug: easier.slug, target: slot.targetMin, baseSets: slot.sets }
+            : e,
+        ),
+        levelChanges: [...session.levelChanges, change],
+      })
+    },
+  )
+}
+
+/** "Too hard / pain" at level 1 (AC18): skips the rest of the slot. */
+export async function skipExercise(
+  input: { sessionId: string; position: number },
+  database: PlainFitDb = defaultDb,
+): Promise<void> {
+  await database.transaction('rw', [database.workoutSessions], async () => {
+    const session = await requireActive(database, input.sessionId)
+    if (session.skipped.includes(input.position)) return
+    await database.workoutSessions.update(session.id, {
+      skipped: [...session.skipped, input.position],
+    })
+  })
+}
+
+export type EndResult = 'ended' | 'deleted'
+
+/**
+ * Ends a workout (AC23). With no set logged the session is deleted and
+ * nothing else changes. Otherwise progression is applied (AC32, AC33), the
+ * next day flips (AC25) and the changes are kept for the summary (AC27).
+ * Ending an already-ended session changes nothing.
+ */
+export async function endSession(
+  sessionId: string,
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<EndResult> {
+  return database.transaction(
+    'rw',
+    [database.workoutSessions, database.sets, database.userChainLevels, database.userPrograms],
+    async () => {
+      const session = await database.workoutSessions.get(sessionId)
+      if (!session) return 'deleted'
+      if (session.status === 'ended') return 'ended'
+      const sets = await database.sets.where('sessionId').equals(session.id).toArray()
+      if (sets.length === 0) {
+        await database.workoutSessions.delete(session.id)
+        return 'deleted'
+      }
+      const result = endOfSessionChanges(
+        {
+          plan: session.plan,
+          slots: daySlots(session.programSlug, session.dayCode),
+          sets,
+          skipped: session.skipped,
+          recorded: session.levelChanges,
+        },
+        catalog,
+      )
+      const at = now.toISOString()
+      for (const { chain, level } of result.levels) {
+        await database.userChainLevels.put({ chain, level, updatedAt: at })
+      }
+      const program = await database.userPrograms.toCollection().first()
+      if (!program) throw new Error('No program for the workout')
+      await database.userPrograms.update(program.id, { nextDayCode: nextDayCode(session.dayCode) })
+      await database.workoutSessions.update(session.id, {
+        status: 'ended',
+        endedAt: at,
+        levelChanges: [...session.levelChanges, ...result.changes].toSorted(
+          (a, b) => a.position - b.position,
+        ),
+      })
+      return 'ended'
+    },
+  )
+}
+
+export interface HomeStatus {
+  inProgress: boolean
+  /** AC38: this week is a deload week. */
+  deload: boolean
+  /** AC37: the last workout ended 7 or more days ago. */
+  welcomeBack: boolean
+}
+
+export async function getHomeStatus(
+  now: Date,
+  database: PlainFitDb = defaultDb,
+): Promise<HomeStatus> {
+  return database.transaction('r', [database.workoutSessions, database.userPrograms], async () => {
+    const inProgress = (await activeSession(database)) !== undefined
+    const program = await database.userPrograms.toCollection().first()
+    const latest = await database.workoutSessions.orderBy('endedAt').last()
+    return {
+      inProgress,
+      deload: program ? isDeloadWeek(programWeek(new Date(program.startedAt), now)) : false,
+      welcomeBack: isBreak(latest?.endedAt ? new Date(latest.endedAt) : null, now),
+    }
+  })
+}

@@ -1,5 +1,5 @@
 import catalogJson from './catalog.json'
-import type { Catalog, Exercise } from './types'
+import type { Catalog, Exercise, ProgramSlot } from './types'
 
 export type * from './types'
 
@@ -18,4 +18,24 @@ export function exerciseBySlug(slug: string, source: Catalog = catalog): Exercis
   const exercise = source.exercises.find((e) => e.slug === slug)
   if (!exercise) throw new Error(`No exercise with slug ${slug}`)
   return exercise
+}
+
+/** A program day's slots in position order. */
+export function daySlots(programSlug: string, dayCode: string, source: Catalog = catalog): ProgramSlot[] {
+  return source.programSlots
+    .filter((s) => s.programSlug === programSlug && s.dayCode === dayCode)
+    .toSorted((a, b) => a.position - b.position)
+}
+
+export function slotAt(
+  programSlug: string,
+  dayCode: string,
+  position: number,
+  source: Catalog = catalog,
+): ProgramSlot {
+  const slot = source.programSlots.find(
+    (s) => s.programSlug === programSlug && s.dayCode === dayCode && s.position === position,
+  )
+  if (!slot) throw new Error(`No slot ${programSlug} ${dayCode} ${position}`)
+  return slot
 }

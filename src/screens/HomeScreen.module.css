@@ -16,3 +16,18 @@
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
+
+.note {
+  color: var(--color-text-muted);
+}
+
+.alert {
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-surface);
+}
+
+.form {
+  display: contents;
+}

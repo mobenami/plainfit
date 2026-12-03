@@ -1,0 +1,65 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { ConfirmDialog } from './ConfirmDialog'
+
+function Harness({ onConfirm = vi.fn(), error = null }: { onConfirm?: () => void; error?: string | null }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      {open && (
+        <ConfirmDialog
+          title="End workout?"
+          confirmLabel="End workout"
+          cancelLabel="Keep going"
+          confirmVariant="danger"
+          error={error}
+          onConfirm={onConfirm}
+          onCancel={() => setOpen(false)}
+        >
+          <p>Sets you&apos;ve logged are saved.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}
+
+describe('ConfirmDialog', () => {
+  it('is a dialog named by its title, with focus on the safe option', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    const dialog = screen.getByRole('dialog', { name: 'End workout?' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveTextContent("Sets you've logged are saved.")
+    expect(screen.getByRole('button', { name: 'Keep going' })).toHaveFocus()
+  })
+
+  it('closes on the safe option and on Escape, returning focus to the opener', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    const opener = screen.getByRole('button', { name: 'Open' })
+    await user.click(opener)
+    await user.click(screen.getByRole('button', { name: 'Keep going' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+    await user.click(opener)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('calls onConfirm and shows an error as an alert', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(<Harness onConfirm={onConfirm} error="Couldn't save your workout on this device. Try again." />)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'End workout' }))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your workout")
+  })
+})

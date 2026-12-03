@@ -1,0 +1,28 @@
+.group {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.option {
+  flex: 1 1 0;
+  min-height: var(--tap-target-min);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-surface);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.option[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.option:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}

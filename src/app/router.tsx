@@ -5,9 +5,12 @@ import { PlacementResultScreen } from '../screens/PlacementResultScreen'
 import { PlankScreen } from '../screens/PlankScreen'
 import { PushUpsScreen } from '../screens/PushUpsScreen'
 import { SquatsScreen } from '../screens/SquatsScreen'
-import { homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
+import { WorkoutScreen } from '../screens/WorkoutScreen'
+import { WorkoutSummaryScreen } from '../screens/WorkoutSummaryScreen'
+import { homeAction, homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
 import { OnboardingLayout } from './OnboardingLayout'
 import { RouteError } from './RouteError'
+import { summaryLoader, workoutAction, workoutLoader } from './workoutRoute'
 
 // All routes live here. Add a screen in src/screens/ and register it below.
 export const routes: RouteObject[] = [
@@ -16,7 +19,9 @@ export const routes: RouteObject[] = [
     // Local data loads fast; render an empty frame meanwhile, never a spinner.
     hydrateFallbackElement: <main />,
     children: [
-      { path: '/', loader: homeLoader, element: <HomeScreen /> },
+      { path: '/', loader: homeLoader, action: homeAction, element: <HomeScreen /> },
+      { path: '/workout', loader: workoutLoader, action: workoutAction, element: <WorkoutScreen /> },
+      { path: '/workout/summary', loader: summaryLoader, element: <WorkoutSummaryScreen /> },
       { path: '/onboarding/result', loader: resultLoader, element: <PlacementResultScreen /> },
       {
         path: '/onboarding',

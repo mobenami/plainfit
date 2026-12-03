@@ -21,7 +21,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - **User data (to add, all with RLS `user_id = auth.uid()`):**
   - `user_programs`: user_id, program_slug, started_at, next_day_code
   - `user_chain_levels`: user_id, chain, level, updated_at
-  - `workout_sessions`: id, user_id, program_slug, day_code, started_at, completed_at
+  - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
   - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
   - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
@@ -56,8 +56,8 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 ## Milestones
 1. Project skeleton: Vite/React/TS, PWA manifest + service worker, deploy to Cloudflare.
 2. Seed loaded locally (bundle catalog as JSON generated from the seed for offline use); onboarding + placement test; placement result, program and chain levels saved locally (Dexie).
-3. Workout player + rest timer + local workout logging (Dexie).
-4. Progression module with unit tests (Vitest); home + history screens.
+3. Workout player + rest timer + local workout logging (Dexie) + progression module with unit tests (Vitest). Progression moved here from milestone 4 (decided 2026-12-03).
+4. Full home (streak, last session) + history screens; placement retest and the 5-week retest prompt.
 5. Supabase auth, user tables with RLS, sync (upload local on first login, then two-way).
 6. Polish: install prompt / iOS install instructions, offline QA, Lighthouse PWA audit.
 
