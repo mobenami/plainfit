@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Stepper } from './Stepper'
 
 function Harness({ initial = 0 }: { initial?: number }) {
@@ -9,7 +9,7 @@ function Harness({ initial = 0 }: { initial?: number }) {
   return <Stepper label="Push-ups done" value={value} onChange={setValue} />
 }
 
-const input = () => screen.getByRole('spinbutton', { name: 'Push-ups done' })
+const input = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Push-ups done' })
 
 describe('Stepper (spec AC10)', () => {
   it('starts at the given value and steps by 1', async () => {
@@ -53,12 +53,104 @@ describe('Stepper (spec AC10)', () => {
     expect(input()).toHaveValue(0)
   })
 
-  it('drops decimals and treats a cleared field as 0', async () => {
+  it('drops decimals', async () => {
     const user = userEvent.setup()
     render(<Harness initial={5} />)
     await user.clear(input())
-    expect(input()).toHaveValue(0)
     await user.type(input(), '7.9')
     expect(input()).toHaveValue(7)
+  })
+
+  it('lets backspace empty the field while editing, and shows 0 again on blur', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(input())
+    await user.keyboard('{Backspace}')
+    expect(input()).toHaveDisplayValue('')
+    await user.type(input(), '8')
+    expect(input()).toHaveValue(8)
+    await user.clear(input())
+    expect(input()).toHaveDisplayValue('')
+    await user.tab()
+    expect(input()).toHaveValue(0)
+  })
+
+  it('counts an empty field as 0 for the value it reports', async () => {
+    const user = userEvent.setup()
+    const reported: number[] = []
+    function Spy() {
+      const [value, setValue] = useState(12)
+      return (
+        <Stepper
+          label="Push-ups done"
+          value={value}
+          onChange={(v) => {
+            reported.push(v)
+            setValue(v)
+          }}
+        />
+      )
+    }
+    render(<Spy />)
+    await user.clear(input())
+    expect(reported.at(-1)).toBe(0)
+  })
+
+  it('selects the number on focus, so typing replaces it', async () => {
+    const select = vi.spyOn(HTMLInputElement.prototype, 'select')
+    const user = userEvent.setup()
+    render(<Harness initial={12} />)
+    await user.click(input())
+    expect(select).toHaveBeenCalled()
+  })
+
+  it('leaves editing when a step button is used', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(input())
+    await user.keyboard('{Backspace}')
+    await user.click(screen.getByRole('button', { name: 'Increase' }))
+    expect(input()).toHaveValue(1)
+  })
+
+  it('shows a value the parent sets while the field is being edited', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const { rerender } = render(<Stepper label="Push-ups done" value={5} onChange={onChange} />)
+    await user.clear(input())
+    expect(onChange).toHaveBeenLastCalledWith(0)
+    rerender(<Stepper label="Push-ups done" value={0} onChange={onChange} />)
+    expect(input()).toHaveDisplayValue('')
+    // The parent resets the value while the field is still focused.
+    rerender(<Stepper label="Push-ups done" value={30} onChange={onChange} />)
+    expect(input()).toHaveFocus()
+    expect(input()).toHaveValue(30)
+  })
+
+  it('ignores a half-typed number instead of reporting 0', () => {
+    const reported: number[] = []
+    render(<Stepper label="Push-ups done" value={4} onChange={(v) => reported.push(v)} />)
+    // jsdom has no badInput support, so mark the field as holding unparseable text.
+    Object.defineProperty(input().validity, 'badInput', { configurable: true, value: true })
+    fireEvent.change(input(), { target: { value: '' } })
+    expect(reported).toEqual([])
+  })
+
+  it('does not cancel a mouseup after keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial={3} />)
+    await user.tab()
+    await user.tab()
+    expect(input()).toHaveFocus()
+    // fireEvent returns false when the handler called preventDefault.
+    expect(fireEvent.mouseUp(input())).toBe(true)
+  })
+
+  it('cancels only the mouseup of the tap that focused the field', () => {
+    render(<Harness initial={3} />)
+    fireEvent.pointerDown(input())
+    input().focus()
+    expect(fireEvent.mouseUp(input())).toBe(false)
+    expect(fireEvent.mouseUp(input())).toBe(true)
   })
 })
