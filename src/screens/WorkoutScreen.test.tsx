@@ -459,6 +459,27 @@ describe('player: ending (spec AC23-AC25)', () => {
     expect(await db.workoutSessions.count()).toBe(0)
   })
 
+  it('after "Too hard / pain" with nothing logged, ending keeps the change and shows the summary', async () => {
+    await seedProgram(P1)
+    const id = await workoutRepository.startSession(new Date())
+    await workoutRepository.skipExercise({ sessionId: id, position: 1 })
+    const { user, router } = renderRoute('/workout')
+    expect(await heading('Knee Push-up')).toBeInTheDocument()
+    await click(user, 'Too hard / pain')
+    await click(user, 'Switch to easier')
+    expect(await heading('Incline Push-up')).toBeInTheDocument()
+    await click(user, 'End workout')
+    const dialog = screen.getByRole('dialog', { name: 'End workout?' })
+    expect(dialog).toHaveTextContent('Nothing is logged yet.')
+    await user.click(within(dialog).getByRole('button', { name: 'End workout' }))
+    expect(await heading('Workout done')).toBeInTheDocument()
+    expect(path(router)).toBe('/workout/summary')
+    expect(screen.getByText('No sets logged.')).toBeInTheDocument()
+    expect(screen.getByText('Next time: Incline Push-up')).toBeInTheDocument()
+    await click(user, 'Done')
+    expect(await screen.findByText('Next workout: Workout A: Push, legs and hips')).toBeInTheDocument()
+  })
+
   it('keeps logged sets, shows the summary, switches to Workout B and cannot reopen', async () => {
     const { user, router } = await startFromHome(P1)
     await click(user, 'Log set')

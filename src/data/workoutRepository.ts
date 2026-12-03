@@ -87,6 +87,22 @@ function byEndedDesc(a: WorkoutSessionRow, b: WorkoutSessionRow): number {
 }
 
 /**
+ * When the user last trained: the end of the newest ended session with at
+ * least one logged set. A session kept only for a "Too hard / pain" change
+ * (no sets) doesn't count, so it can't hide a break (AC37).
+ */
+async function lastTrainedAt(database: PlainFitDb): Promise<Date | null> {
+  const ended = await database.workoutSessions.orderBy('endedAt').reverse().toArray()
+  for (const session of ended) {
+    if (!session.endedAt) continue
+    if ((await database.sets.where('sessionId').equals(session.id).count()) > 0) {
+      return new Date(session.endedAt)
+    }
+  }
+  return null
+}
+
+/**
  * Starts the next workout and fixes its plan (AC2, AC30-AC40). With a workout
  * already in progress it returns that one instead (no second session).
  */
@@ -130,11 +146,11 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
           last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt),
         }
       })
-      const lastEnded = ended[0]?.endedAt
+      const lastTrained = await lastTrainedAt(database)
       const plan = planSession(
         slots,
         {
-          onBreak: isBreak(lastEnded ? new Date(lastEnded) : null, now),
+          onBreak: isBreak(lastTrained, now),
           deload: isDeloadWeek(programWeek(new Date(program.startedAt), now)),
         },
         catalog,
@@ -302,7 +318,9 @@ export type EndResult = 'ended' | 'deleted'
 
 /**
  * Ends a workout (AC23). With no set logged the session is deleted and
- * nothing else changes. Otherwise progression is applied (AC32, AC33), the
+ * nothing else changes, unless "Too hard / pain" changed a level in it: then
+ * it is kept as an ended session with no sets, so the change stays on record
+ * and shows on the summary, and the next workout stays the same. Otherwise progression is applied (AC32, AC33), the
  * next day flips (AC25) and the changes are kept for the summary (AC27).
  * Ending an already-ended session changes nothing.
  */
@@ -320,8 +338,15 @@ export async function endSession(
       if (session.status === 'ended') return 'ended'
       const sets = await database.sets.where('sessionId').equals(session.id).toArray()
       if (sets.length === 0) {
-        await database.workoutSessions.delete(session.id)
-        return 'deleted'
+        if (session.levelChanges.length === 0) {
+          await database.workoutSessions.delete(session.id)
+          return 'deleted'
+        }
+        await database.workoutSessions.update(session.id, {
+          status: 'ended',
+          endedAt: now.toISOString(),
+        })
+        return 'ended'
       }
       const result = endOfSessionChanges(
         {
@@ -395,14 +420,17 @@ export async function getHomeStatus(
   now: Date,
   database: PlainFitDb = defaultDb,
 ): Promise<HomeStatus> {
-  return database.transaction('r', [database.workoutSessions, database.userPrograms], async () => {
-    const inProgress = (await activeSession(database)) !== undefined
-    const program = await database.userPrograms.toCollection().first()
-    const latest = await database.workoutSessions.orderBy('endedAt').last()
-    return {
-      inProgress,
-      deload: program ? isDeloadWeek(programWeek(new Date(program.startedAt), now)) : false,
-      welcomeBack: isBreak(latest?.endedAt ? new Date(latest.endedAt) : null, now),
-    }
-  })
+  return database.transaction(
+    'r',
+    [database.workoutSessions, database.sets, database.userPrograms],
+    async () => {
+      const inProgress = (await activeSession(database)) !== undefined
+      const program = await database.userPrograms.toCollection().first()
+      return {
+        inProgress,
+        deload: program ? isDeloadWeek(programWeek(new Date(program.startedAt), now)) : false,
+        welcomeBack: isBreak(await lastTrainedAt(database), now),
+      }
+    },
+  )
 }

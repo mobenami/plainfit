@@ -34,6 +34,7 @@ export function WorkoutSummaryScreen() {
     <Screen actions={<Button onClick={() => navigate('/', { replace: true })}>Done</Button>}>
       <h1 className={styles.title}>Workout done</h1>
       {day && <p className={styles.muted}>{workoutLabel(day.dayCode, day.name)}</p>}
+      {lines.length === 0 && <p className={styles.muted}>No sets logged.</p>}
       <ul className={styles.list}>
         {lines.map((line) => {
           const exercise = exerciseBySlug(line.exerciseSlug)

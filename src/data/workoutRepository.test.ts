@@ -166,6 +166,37 @@ describe('endSession (spec AC23, AC25, AC27)', () => {
     expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('B')
   })
 
+  it('keeps a session with no sets as ended when "Too hard / pain" changed a level, and keeps the day', async () => {
+    const database = await onboard(P1)
+    const id = await startSession(day(1), database)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(1), database)
+    expect(await endSession(id, day(1, 10), database)).toBe('ended')
+    const ended = await getLatestEndedSession(database)
+    expect(ended?.session).toMatchObject({ id, status: 'ended', endedAt: day(1, 10).toISOString() })
+    expect(ended?.sets).toEqual([])
+    expect(ended?.session.levelChanges).toMatchObject([
+      { kind: 'too-hard', position: 2, fromSlug: 'knee_push_up', toSlug: 'incline_push_up' },
+    ])
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 2 })
+    expect((await database.userPrograms.toArray())[0]?.nextDayCode).toBe('A')
+  })
+
+  it('counts a break from the last session with sets, not a kept empty one (AC37)', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1))
+    const id = await startSession(day(9), database)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, day(9), database)
+    await endSession(id, day(9), database)
+    expect(await getHomeStatus(day(9, 12), database)).toMatchObject({ welcomeBack: true })
+    await startSession(day(9, 12), database)
+    // The squat target matches a run with no empty session in between: both are on a break.
+    const squat = (await activePlan(database)).plan[0]
+    const fresh = await onboard(P1)
+    await play(fresh, day(1))
+    await startSession(day(9, 12), fresh)
+    expect(squat?.target).toBe((await activePlan(fresh)).plan[0]?.target)
+  })
+
   it('returns null with no ended session', async () => {
     expect(await getLatestEndedSession(await onboard(P1))).toBeNull()
   })
