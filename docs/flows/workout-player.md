@@ -33,7 +33,7 @@ Routing rules:
 ## Progression
 Computed when a session starts (targets and set counts) and when it ends (level changes); never stored as a "next target".
 - **Counting history** of a slot (program, day, position): logged sets in ended sessions that didn't skip the slot, at the chain's current exercise, logged since the chain's level last changed (`userChainLevels.updatedAt`). The **last session** is the newest of these.
-- **Initial target** (no history): for push, squat and plank while the level is still the placement one (`updatedAt === takenAt`), floor(65% × the placement result) clamped to the slot range; otherwise `target_min`.
+- **Initial target** (no history): for push, squat and plank, if the chain's level was set by a placement test (onboarding or retest; the row whose `takenAt` equals the level's `updatedAt`) and still equals that test's placement level for the chain, floor(65% × that test's result) clamped to the slot range; otherwise `target_min`. A retest that left a chain alone doesn't change its basis (see [placement retest](placement-retest.md)).
 - **After the last session** (target T, worst result, rating; no rating counts as "Good"): all sets ≥ `target_max` → level up; all ≥ T → T+2 (Easy), T (Hard) or T+1, capped at `target_max`; missed by 1–2 → T; missed by 3+ → T−2, at least `target_min`; missed by 3+ at `target_min` → level down.
 - **Level up** moves the chain up 1 at the end of the session; every slot on the chain (both days) restarts at `target_min`. At the top level the slot instead gets one more set (up to 5) at `target_min`, kept until the level changes. **Level down** moves the chain down 1 (not below level 1).
 - **Too hard / pain** lowers the level immediately and the slot gets no other progression that session. Next time the slot is judged only on the post-switch sets: all at `target_max` → `target_max`, a bad miss → `target_min`, same level. A level-1 skip is ignored, and the slot falls back to its previous session.
@@ -61,6 +61,6 @@ Computed when a session starts (targets and set counts) and when it ends (level 
 ## Known limitations
 - A running countdown isn't restored after a reload. A session left in progress for days still resumes with its original targets.
 - No editing, deleting or undoing a logged set; no choosing, skipping or reordering days or exercises.
-- No placement retest yet (milestone 4, part 2).
+- A retest can't start or save while a workout is in progress (see [placement retest](placement-retest.md)).
 - The sound switch lives only on the rest screen. iOS plays the tone only after a start or resume tap unlocks audio, and has no vibration.
 - Data is on this device only; iOS may evict IndexedDB, and onboarding then runs again (sync in milestone 5). Calendar-day rules (break, deload) use the device's time zone.

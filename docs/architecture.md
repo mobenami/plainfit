@@ -14,17 +14,19 @@ src/
   app/                    App.tsx (RouterProvider), router.tsx (every route), loaders.ts
                           (home and onboarding loaders and actions), workoutRoute.ts
                           (player and summary), historyRoute.ts (history list and detail),
-                          OnboardingLayout, RouteError
+                          retestRoute.ts (placement retest), OnboardingLayout, RouteError
   screens/                one screen per route + its CSS Module; workout/ holds the player's
-                          steps, summary/ the level-change card, history/ the progress chart
+                          steps, summary/ the level-change card, history/ the progress chart,
+                          placement/ the shared ProgramDays and step props
   components/             shared UI: Screen, ScreenHeader, Button, Stepper, Timer,
                           ConfirmDialog, RatingGroup, Switch, WorkoutLines
   hooks/                  useCountdown, useStopwatch, useWakeLock
   platform/               browser-API wrappers: feedback.ts (tone, vibration)
   domain/                 pure product logic: placement.ts, program.ts, progression.ts, workout.ts,
-                          history.ts
+                          history.ts, retest.ts
   data/                   db.ts (Dexie), onboardingRepository.ts, workoutRepository.ts,
-                          historyRepository.ts (read-only), settingsRepository.ts,
+                          historyRepository.ts (read-only), retestRepository.ts,
+                          settingsRepository.ts,
                           catalog/ (JSON from the seed)
   sync/                   Supabase client, auth, sync                 (planned, M5)
   styles/                 tokens.css, global.css
@@ -83,10 +85,12 @@ Built (M3): Dexie version 2 adds `workoutSessions` (indexed by `status` and `end
 
 Built (M4, part 1): no schema change. `src/data/historyRepository.ts` reads ended sessions with their sets (via the `endedAt` index) and the first placement result for home and history; see [home and history](flows/home-and-history.md).
 
+Built (M4, part 2): no Dexie version. Two optional, unindexed fields: `placementResults.retest` (on a retest's row: previous results, from and to program, raised chains) and `userPrograms.retestDismissedAt` (the last "Not now" on the retest prompt). `src/data/retestRepository.ts` saves a retest in one transaction; see [placement retest](flows/placement-retest.md).
+
 | Table | Purpose | Key columns |
 |---|---|---|
-| `placement_results` | One placement test | `user_id`, `push_ups_max`, `squats_60s`, `plank_sec`, `taken_at` |
-| `user_programs` | The user's assigned program | `user_id`, `program_slug`, `started_at`, `next_day_code` |
+| `placement_results` | One placement test (onboarding or retest) | `user_id`, `push_ups_max`, `squats_60s`, `plank_sec`, `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level) |
+| `user_programs` | The user's assigned program | `user_id`, `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
 | `user_chain_levels` | Current level per chain | `user_id`, `chain`, `level`, `updated_at` |
 | `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
 | `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
@@ -100,16 +104,16 @@ screens / hooks ──> src/data repositories ──> Dexie (IndexedDB)
                                     src/sync ─────┘──> Supabase (M5)
 src/domain (pure) <── called by repositories and screens with plain data
 ```
-- Screens never import Dexie or Supabase. Repositories are the only door to local data. Today route loaders and actions (`src/app/loaders.ts`, `src/app/workoutRoute.ts`, `src/app/historyRoute.ts`) call the repositories and domain functions, and screens read the results with `useLoaderData` / `useActionData`.
+- Screens never import Dexie or Supabase. Repositories are the only door to local data. Today route loaders and actions (`src/app/loaders.ts`, `src/app/workoutRoute.ts`, `src/app/historyRoute.ts`, `src/app/retestRoute.ts`) call the repositories and domain functions, and screens read the results with `useLoaderData` / `useActionData`.
 - Guest: Dexie is the only store.
 - First sign-in: all local rows upload to Supabase (UUIDs avoid conflicts). After that, Supabase is the source of truth and IndexedDB a cache that can be evicted (iOS). Two-way sync details are decided in the M5 spec.
 
-## Domain logic (M2, M3 and M4 part 1 built; M4 part 2 planned)
+## Domain logic (built through M4)
 Pure TypeScript in `src/domain/`, with time passed in as a parameter.
 - Built (M2): `placement.ts` assigns the program from placement results (`programLevelFor`, `assignProgram`) and a starting level for every chain of that program (`placementLevel`, else the slot's `default_level`); `program.ts` resolves each day's exercises at the user's chain levels (`dayExercises`).
 - Built (M3; progression moved here from M4, decided 2026-12-03): `progression.ts` computes the initial target (65% of the placement result, rounded down and clamped), double progression per slot, level up and down, the extra set at the top level, lighter targets after 7+ days off (85%) and deload every 5th week, at session start (`planSession`) and end (`endOfSessionChanges`). `workout.ts` holds the player's state (`currentStep`) and text formats. Exact rules: `SPEC.md` and the [workout player](flows/workout-player.md) flow.
 - Built (M4, part 1): `history.ts` computes the weekly streak (program weeks from `startedAt`, the same as deload), the "New" tag on a changed variant, the progress series per chain (best set per workout) and the date format. Exact rules: the [home and history](flows/home-and-history.md) flow.
-- Planned (M4, part 2): the placement retest and the 5-week retest prompt (`specs/features/20261203-1627-placement-retest.md`).
+- Built (M4, part 2): `retest.ts` applies a retest (the program moves only up; chain levels take the higher of current and new placement or starting level, never lower) and decides when the 5-week retest prompt is due. A slot's 65% basis comes from the placement test that set its chain's level. Exact rules: the [placement retest](flows/placement-retest.md) flow.
 
 Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
 
@@ -120,9 +124,9 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 - `e2e/smoke.spec.ts` checks the manifest and that the app loads offline after the first visit.
 
 ## Client structure (built)
-- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `push-ups`, `squats` and `plank` (save action), `/onboarding/result`, `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts) and `/history/:id` (one workout, read-only). A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md) and [home and history](flows/home-and-history.md).
+- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `push-ups`, `squats` and `plank` (save action), `/onboarding/result`, `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`. A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md) and [placement retest](flows/placement-retest.md).
 - The player derives its current step from saved data on every load, so resume needs no extra state; screens submit with `useFetcher` and the loader revalidates after each write.
-- Planned routes (named in each feature's spec): placement retest (`/retest/…`, M4 part 2), account.
+- Planned routes (named in each feature's spec): account (M5).
 - Shared UI in `src/components/` (documented in `design-brief.md`); timers in `src/hooks/` are timestamp-based so a hidden tab loses no time; `src/platform/feedback.ts` wraps Web Audio and vibration.
 - Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`.
 
@@ -130,7 +134,6 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` as static assets, configured in `wrangler.jsonc`. There is no Worker script. `main` is deployed to production with `wrangler deploy`; other branches get preview URLs from `wrangler preview`, which requires the (empty) `previews` block. `not_found_handling: single-page-application` serves `index.html` for unknown paths, so client routes work. `public/_headers` sets `no-cache` on `sw.js`, `registerSW.js` and the manifest, and immutable caching on `/assets/*`. A hosted Supabase project is not set up yet (M5).
 
 ## Known limitations
-- **No placement retest yet.** The program and starting levels come only from the onboarding test until M4 part 2.
 - **Device-only storage.** iOS may evict IndexedDB; onboarding then runs again (sync arrives in M5).
 
 ## Flow docs
@@ -138,3 +141,4 @@ Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` 
 - [Onboarding: placement test and program assignment](flows/onboarding-placement.md)
 - [Workout player: logging, rest and progression](flows/workout-player.md)
 - [Home and history: streak, last workout and progress charts](flows/home-and-history.md)
+- [Placement retest: the 5-week prompt and retaking the test](flows/placement-retest.md)

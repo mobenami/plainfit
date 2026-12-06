@@ -5,6 +5,7 @@
 - [flows/app-load-and-offline.md](flows/app-load-and-offline.md): the app loads, caches itself, works offline, and can be installed.
 - [flows/home-and-history.md](flows/home-and-history.md): home shows the weekly streak, the next workout's exercises with a "New" tag and the last workout; history lists every workout with a progress chart per chain and a read-only detail.
 - [flows/onboarding-placement.md](flows/onboarding-placement.md): the placement test assigns a program and starting levels, saves them on the device, and leads to home.
+- [flows/placement-retest.md](flows/placement-retest.md): from week 5 home prompts for a retest (and history links to it); the retest reuses the three steps, moves the program and levels up only, and shows what changed.
 - [flows/workout-player.md](flows/workout-player.md): start the next workout from home, log each set with rest and ratings, resume after a reload, and apply progression with a summary at the end.
 
 Product rules (progression, placement, program assignment, non-goals) live in [../SPEC.md](../SPEC.md), not here. Feature specs, plans and test reports live in `../specs/features/`.

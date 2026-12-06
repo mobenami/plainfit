@@ -25,7 +25,7 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 
 ## Files
 - Routes and loaders: `src/app/router.tsx` (route tree, `errorElement`, empty-frame `hydrateFallbackElement`), `src/app/loaders.ts` (`homeLoader`, `requireNoProgramLoader`, `resultLoader`, `plankAction`), `src/app/parsePlacementForm.ts` (form → results; each field a whole number 0–999), `src/app/OnboardingLayout.tsx` + `src/app/useOnboardingDraft.ts` (in-memory draft via outlet context), `src/app/RouteError.tsx`.
-- Screens: `src/screens/OnboardingIntroScreen.tsx`, `PushUpsScreen.tsx`, `SquatsScreen.tsx`, `PlankScreen.tsx`, `PlacementResultScreen.tsx`, `HomeScreen.tsx`; shared step styles in `Onboarding.module.css`.
+- Screens: `src/screens/OnboardingIntroScreen.tsx`, `PushUpsScreen.tsx`, `SquatsScreen.tsx`, `PlankScreen.tsx` (the steps take `basePath`, default `/onboarding`, and `PlankScreen` a `submitLabel`, default "See my program", so the retest reuses them), `PlacementResultScreen.tsx` (day lists via `src/screens/placement/ProgramDays.tsx`), `HomeScreen.tsx`; shared step styles in `Onboarding.module.css`.
 - Components: `src/components/Screen.tsx`, `ScreenHeader.tsx`, `Button.tsx`, `Stepper.tsx`, `Timer.tsx`.
 - Hooks and platform: `src/hooks/useCountdown.ts`, `useStopwatch.ts`, `useWakeLock.ts`; `src/platform/feedback.ts` (`unlockAudio`, `playTone`, `vibrate`).
 - Domain: `src/domain/placement.ts` (`programLevelFor`, `placementLevel`, `assignProgram`), `src/domain/program.ts` (`dayExercises`, `workoutLabel`, which builds "Workout <code>: <name>" for both the result screen and home).
@@ -36,14 +36,15 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 ## Data
 - Catalog: `src/data/catalog/catalog.json`, generated from `supabase/seed.sql` and bundled (precached by the service worker). `catalog.test.ts` fails `npm run check` if it is stale. Day names come from the catalog at load time, never from saved data, so a seed rename reaches existing users on the next app update without redoing onboarding.
 - IndexedDB database `plainfit`, tables from Dexie version 1 (version 2 adds the workout tables, see [workout player](workout-player.md); no `user_id` on rows; timestamps are ISO strings):
-  - `placementResults` (`id, takenAt`): `pushUpsMax`, `squats60s`, `plankSec`, `takenAt`.
-  - `userPrograms` (`id`): one row, `programSlug`, `startedAt`, `nextDayCode` (`"A"`).
+  - `placementResults` (`id, takenAt`): `pushUpsMax`, `squats60s`, `plankSec`, `takenAt`; a retest's row also has an unindexed `retest` (see [placement retest](placement-retest.md)).
+  - `userPrograms` (`id`): one row, `programSlug`, `startedAt`, `nextDayCode` (`"A"`), and later an optional `retestDismissedAt`.
   - `userChainLevels` (`chain`): `level`, `updatedAt`, one row per chain of the assigned program.
 - `saveOnboarding` writes all three in one `rw` transaction and clears `userPrograms` and `userChainLevels` first, so no chain from an earlier program survives. `getSavedProgram` reads the program with the latest placement result, or null.
 
 ## Known limitations
 - A test in progress is not saved across reloads.
-- No retake of the placement test and no 5-week retest prompt (milestone 4). The placement results set the first workout's targets (see [workout player](workout-player.md)).
+- The test can be retaken later from home's 5-week prompt or `/history`; the retest reuses these steps (see [placement retest](placement-retest.md)). The placement results set the first workout's targets (see [workout player](workout-player.md)).
+- `/onboarding/result` stays reachable with a program; after a retest it shows the retest's results.
 - The squat count can't be entered without running the countdown; tapping "Stop" right after "Start timer" is the workaround.
 - The tone always plays during onboarding; the "Sound" switch exists only in the workout player. iOS plays audio only after the "Start timer" tap unlocks it, and has no vibration.
 - Data is on this device only; iOS may evict IndexedDB, and onboarding then runs again.
