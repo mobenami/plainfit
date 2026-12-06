@@ -3,7 +3,7 @@
 From week 5 of a program, home prompts the user to retake the placement test; `/history` links to it any time. The retest reuses onboarding's three steps. Its results can move the program up and raise chain levels, but never lower either, and only slots whose level changed restart their targets. A result screen compares the new results with the previous ones and lists what changed. Rules: `specs/features/20261203-1627-placement-retest.md` (milestone 4, part 2). See [architecture](../architecture.md).
 
 ## Who
-- Guests with a saved program (signed-in users arrive in milestone 5). Data stays on this device.
+- Guests and signed-in users with a saved program. A signed-in user's retest and "Not now" sync to the account (see [account and sync](account-and-sync.md)).
 - Works fully offline after the first visit: everything is local.
 
 ## User-visible steps
@@ -51,11 +51,11 @@ Routing rules:
   - `userPrograms.retestDismissedAt`: the last "Not now". A program change rewrites the row without it.
 - `saveRetest` is one `rw` transaction over `workoutSessions` (the in-progress check), `placementResults`, `userPrograms` and `userChainLevels`. It adds the placement row (`takenAt = now`), updates the program on a change (`startedAt = now`, `nextDayCode = 'A'`), and writes `updatedAt = now` only on the chains it set.
 - The prompt is due by comparing program weeks of the later of the latest retest's `takenAt` and `retestDismissedAt` with the latest mark.
-- The latest retest is the newest placement row with a `retest` field; `getSavedProgram` still returns the newest placement row, so `/onboarding/result` shows the retest's numbers after a retest.
-- `SPEC.md` lists `placement_results.retest` and `user_programs.retest_dismissed_at` so M5 sync carries them.
+- The latest retest is the newest placement row with a `retest` field. The "was" values and `getSavedProgram`'s result come from `currentPlacement`: the newest test that put the user on the current program (an onboarding test assigned to it, or a retest whose `toProgramSlug` is it), else the newest overall. With one device's data that is the newest row, so `/onboarding/result` shows the retest's numbers after a retest; after a sync merge another device's newer test for another program is skipped.
+- Sync carries both fields (`placement_results.retest`, `user_programs.retest_dismissed_at`).
 
 ## Known limitations
 - `/onboarding/result` stays reachable with a program and shows the latest placement results (the retest's) under "Your program".
 - A reopened result screen lists the days at the current levels, so a later level change in a workout shows there; "What changed" always comes from the stored outcome.
 - A retest in progress is not saved across reloads. The prompt's weeks use the device's time zone.
-- Data is on this device only; iOS may evict IndexedDB (sync in milestone 5).
+- A guest's data is on this device only; iOS may evict IndexedDB.
