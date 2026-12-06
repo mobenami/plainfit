@@ -3,7 +3,7 @@
 -- delete_my_account removes exactly the caller's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(59);
+select plan(69);
 
 -- Two users and a row of each kind for user B.
 insert into auth.users (id, email, aud, role) values
@@ -138,6 +138,11 @@ select lives_ok($$ insert into sets (id, modified_at, deleted) values (gen_rando
 select throws_ok($$ insert into sets (id, modified_at) values (gen_random_uuid(), now()) $$,
   '23514', null, 'a live row needs its data columns');
 
+-- A set can't point at another user's workout (owner-scoped key; FK checks bypass RLS).
+select throws_ok($$ insert into sets (id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                    values (gen_random_uuid(), 'b0000000-0000-0000-0000-000000000002', 1, 'x', 1, 1, 1, now(), now()) $$,
+  '23503', null, 'A cannot attach a set to B''s workout');
+
 -- server_updated_at is the server's time, whatever the client sends.
 select ok((select server_updated_at = now() from user_chain_levels where chain = 'push'),
   'server_updated_at is set by the server');
@@ -151,9 +156,26 @@ select throws_ok($$ select * from user_programs $$,     '42501', null, 'anon can
 select throws_ok($$ select * from user_chain_levels $$, '42501', null, 'anon cannot read user_chain_levels');
 select throws_ok($$ select * from workout_sessions $$,  '42501', null, 'anon cannot read workout_sessions');
 select throws_ok($$ select * from sets $$,              '42501', null, 'anon cannot read sets');
+select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert placement_results');
 select throws_ok($$ insert into user_programs (user_id, program_slug, started_at, next_day_code, modified_at)
                     values ('bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', now(), 'A', now()) $$,
-  '42501', null, 'anon cannot insert');
+  '42501', null, 'anon cannot insert user_programs');
+select throws_ok($$ insert into user_chain_levels (user_id, chain, level, level_updated_at, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'squat', 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert user_chain_levels');
+select throws_ok($$ insert into workout_sessions (id, user_id, program_slug, day_code, status, started_at, plan, skipped, level_changes, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', 'A', 'active', now(), '[]', '[]', '[]', now()) $$,
+  '42501', null, 'anon cannot insert workout_sessions');
+select throws_ok($$ insert into sets (id, user_id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000002', 1, 'x', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert sets');
+select throws_ok($$ update placement_results set plank_sec = 0 $$, '42501', null, 'anon cannot update placement_results');
+select throws_ok($$ update user_programs set next_day_code = 'B' $$, '42501', null, 'anon cannot update user_programs');
+select throws_ok($$ update user_chain_levels set level = 1 $$, '42501', null, 'anon cannot update user_chain_levels');
+select throws_ok($$ update workout_sessions set status = 'ended' $$, '42501', null, 'anon cannot update workout_sessions');
+select throws_ok($$ update sets set result = 0 $$, '42501', null, 'anon cannot update sets');
 select throws_ok($$ select public.delete_my_account() $$, '42501', null, 'anon cannot delete an account');
 
 -- delete_my_account removes the caller and all their rows, nobody else's.

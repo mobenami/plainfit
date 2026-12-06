@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SyncRecord } from '../data/syncRepository'
-import { fromServer, normalizeTime, toServer } from './rowMapping'
+import { cursorFilter, fromServer, normalizeTime, toServer } from './rowMapping'
 
 const USER = 'u1'
 const T = '2026-12-01T08:00:00.000Z'
@@ -98,5 +98,47 @@ describe('toServer and fromServer', () => {
 
   it('never writes a program tombstone', () => {
     expect(() => toServer({ table: 'userPrograms', key: 'program', modifiedAt: T, row: null }, USER)).toThrow()
+  })
+})
+
+describe('cursorFilter', () => {
+  it('starts an overlap pull from a server time, never comparing a uuid with an empty key', () => {
+    expect(cursorFilter({ at: '2026-12-06T13:11:08.386Z', key: '' }, 'id')).toEqual({
+      kind: 'from',
+      at: '2026-12-06T13:11:08.386Z',
+    })
+  })
+
+  it('pages after (server time, key), quoting the values', () => {
+    expect(cursorFilter({ at: '2026-12-06T13:13:08.38625+00:00', key: 'abc' }, 'id')).toEqual({
+      kind: 'after',
+      expression:
+        'server_updated_at.gt."2026-12-06T13:13:08.38625+00:00",and(server_updated_at.eq."2026-12-06T13:13:08.38625+00:00",id.gt."abc")',
+    })
+  })
+
+  it('no cursor: everything', () => {
+    expect(cursorFilter(null, 'id')).toBeNull()
+  })
+})
+
+describe('jsonb shape checks', () => {
+  const session = {
+    id: 'w1', user_id: USER, program_slug: 'beginner_3x', day_code: 'A', status: 'ended', started_at: T, ended_at: T,
+    plan: [{ position: 1, target: 9 }], skipped: [], level_changes: [], modified_at: T, deleted: false, server_updated_at: T,
+  }
+  it.each([
+    ['plan not an array', { plan: { position: 1 } }],
+    ['plan item without a target', { plan: [{ position: 1 }] }],
+    ['skipped with a string', { skipped: ['1'] }],
+    ['level_changes item without a position', { level_changes: [{}] }],
+  ])('rejects a workout with %s', (_name, bad) => {
+    expect(() => fromServer('workoutSessions', { ...session, ...bad })).toThrow(/unexpected shape/)
+  })
+
+  it('rejects a malformed retest', () => {
+    const row = { id: 'p', push_ups_max: 1, squats_60s: 1, plank_sec: 1, taken_at: T, retest: { previous: 1 },
+      modified_at: T, deleted: false, server_updated_at: T }
+    expect(() => fromServer('placementResults', row)).toThrow(/unexpected shape/)
   })
 })

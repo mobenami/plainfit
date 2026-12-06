@@ -10,7 +10,14 @@ if (!root) throw new Error('#root element missing from index.html')
 
 // Before the first route loads: a session that ended elsewhere leaves no data
 // behind (auth spec AC24). Local only, so it's instant and works offline.
-await prepareSync()
+try {
+  await prepareSync()
+} catch (error) {
+  // IndexedDB can't be opened (private mode, storage full, a blocked upgrade).
+  // Render anyway: every route loader then fails the same way and shows the
+  // shared "Couldn't load your data on this device" state (AC28).
+  if (!(error instanceof Error)) throw error
+}
 startSync()
 
 createRoot(root).render(

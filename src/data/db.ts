@@ -142,7 +142,7 @@ export class PlainFitDb extends Dexie {
           const keys = await tx.table(table).toCollection().primaryKeys()
           await tx
             .table(OUTBOX)
-            .bulkPut(keys.map((key): OutboxEntry => ({ table, key: String(key), modifiedAt })))
+            .bulkPut(keys.map((key): OutboxEntry => ({ table, key: String(key), modifiedAt, rev: crypto.randomUUID() })))
         }
       })
   }
@@ -151,5 +151,5 @@ export class PlainFitDb extends Dexie {
 /** The app's database. Writes to synced tables are queued for sync. */
 export const db = new PlainFitDb()
 
-/** The same database for sync's own writes, which are not queued. Only src/data uses it. */
+/** The same database for sync's own writes, which are not queued. Used by src/data and as the sync engine's default. */
 export const untrackedDb = new PlainFitDb(DB_NAME, { tracked: false })

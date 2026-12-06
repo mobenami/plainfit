@@ -2,10 +2,9 @@
 // AC3-AC11, AC20-AC24). Route loaders and actions call these; screens never
 // touch supabase-js.
 
-import { getActiveSessions } from '../data/syncRepository'
+import { getActiveSessions, getSyncState } from '../data/syncRepository'
 import { AuthFailure, authErrorKind, isNetworkError, returnError } from './authErrors'
 import { getClient, storedSessionUser } from './client'
-import { DownloadFailedError } from './remote'
 import { engine } from './startSync'
 
 export type AuthState = { status: 'guest' } | { status: 'signed-in'; userId: string; email: string }
@@ -35,14 +34,23 @@ async function call<T>(step: Parameters<typeof authErrorKind>[1], work: () => Pr
   }
 }
 
-/** First sync after sign-in (AC12-AC15). A failed download becomes the AC27 message. */
+/**
+ * First sync after sign-in (AC12-AC15). Any failure (the download, or saving
+ * it on the device) becomes the AC27 message with "Try again": the user is
+ * signed in and local data is as it was.
+ */
 async function afterSignIn(userId: string): Promise<void> {
   try {
     await engine.syncAfterSignIn(userId)
   } catch (error) {
-    if (error instanceof DownloadFailedError) throw new AuthFailure('download-failed', { cause: error })
-    throw error
+    throw new AuthFailure('download-failed', { cause: error })
   }
+}
+
+/** Whether this device's data is linked to the signed-in account (false after a failed first download). */
+export async function isAccountLinked(): Promise<boolean> {
+  const state = getAuthState()
+  return state.status === 'signed-in' && (await getSyncState()).userId === state.userId
 }
 
 /** AC4: the Google sign-in URL to leave for. */
@@ -68,6 +76,8 @@ export async function sendEmailSignIn(email: string): Promise<void> {
       options: { emailRedirectTo: redirectTo(), shouldCreateUser: true },
     })
     if (error) throw error
+    // Starting the email flow ends any Google attempt this tab noted.
+    sessionStorage.removeItem(GOOGLE_NOTE)
   })
 }
 

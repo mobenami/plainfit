@@ -132,24 +132,31 @@ export function createSyncEngine(deps: {
     setSyncStatus({ state: 'idle' })
   }
 
+  /** Never throws: every outcome ends in the status (AC21) or a sync event. */
   async function runSync() {
-    const { userId } = await getSyncState(untracked)
-    if (!userId) return
-    setSyncStatus({ state: 'syncing' })
     try {
-      await syncOnce(userId)
-      setSyncStatus({ state: 'idle' })
-    } catch (error) {
-      if (error instanceof StoppedError) return
-      if (error instanceof AuthGoneError) {
-        // The account was deleted or its session ended elsewhere (AC24).
+      const { userId } = await getSyncState(untracked)
+      if (!userId) return
+      setSyncStatus({ state: 'syncing' })
+      try {
+        await syncOnce(userId)
+        setSyncStatus({ state: 'idle' })
+      } catch (error) {
+        if (error instanceof StoppedError) return
+        if (!(error instanceof AuthGoneError)) {
+          setSyncStatus({ state: error instanceof NetworkError ? 'offline' : 'failed' })
+          return
+        }
+        // The server confirmed the account or session is gone (AC24).
         await forgetDevice()
         emitSyncEvent('signed-out')
-        return
+      } finally {
+        await refreshPending()
       }
-      setSyncStatus({ state: error instanceof NetworkError ? 'offline' : 'failed' })
-    } finally {
-      await refreshPending()
+    } catch {
+      // Local storage failed (reading the state, clearing, counting). Data on
+      // the device is as it was; the status says sync failed.
+      setSyncStatus({ state: 'failed' })
     }
   }
 
@@ -211,9 +218,13 @@ export function createSyncEngine(deps: {
 
   async function signOutAndClear(): Promise<void> {
     stopping = true
-    await waitForRunning()
-    await forgetDevice()
-    stopping = false
+    try {
+      await waitForRunning()
+      await forgetDevice()
+    } finally {
+      // Even if clearing failed, later syncs mustn't stay stopped.
+      stopping = false
+    }
   }
 
   async function deleteAccount(): Promise<void> {

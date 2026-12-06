@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PlainFitDb, type SetRow, type UserChainLevelRow } from './db'
 import {
   applyRemote,
@@ -75,6 +75,18 @@ describe('getPendingChanges and markPushed', () => {
     expect(records).toEqual([])
   })
 
+  it('markPushed keeps a change made in the same millisecond as the one it pushed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+    const { tracked, untracked } = pair()
+    await tracked.userChainLevels.put(level('push', 3))
+    const { entries } = await getPendingChanges(untracked)
+    await tracked.userChainLevels.put(level('push', 4)) // same Date.now()
+    await markPushed(entries, untracked)
+    expect(await countPendingChanges(untracked)).toBe(1)
+    vi.useRealTimers()
+  })
+
   it('markPushed keeps an entry that changed again during the push', async () => {
     const { tracked, untracked } = pair()
     await tracked.userChainLevels.put(level('push', 3))
@@ -115,7 +127,7 @@ describe('applyRemote (AC13, AC15, AC18, AC25)', () => {
     const { untracked } = pair()
     await link(untracked, [])
     await untracked.userChainLevels.put(level('push', 4))
-    await untracked.syncOutbox.put({ table: 'userChainLevels', key: 'push', modifiedAt: '2026-12-03T10:00:00.000Z' })
+    await untracked.syncOutbox.put({ table: 'userChainLevels', key: 'push', modifiedAt: '2026-12-03T10:00:00.000Z', rev: 'r1' })
     await applyRemote({ expectUserId: USER, userId: USER, records: [levelRecord('push', 2, remoteAt)], cursors: {} }, untracked)
     expect((await untracked.userChainLevels.get('push'))?.level).toBe(expectedLevel)
     expect(await countPendingChanges(untracked)).toBe(expectedPending)

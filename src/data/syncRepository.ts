@@ -105,12 +105,12 @@ export async function getPendingChanges(
   })
 }
 
-/** Drops the pushed entries, except any that changed again during the push. */
+/** Drops the pushed entries, except any that changed again during the push (a new `rev`). */
 export async function markPushed(entries: OutboxEntry[], database: PlainFitDb = untrackedDb): Promise<void> {
   await database.transaction('rw', [database.syncOutbox], async () => {
     for (const entry of entries) {
       const current = await database.syncOutbox.get([entry.table, entry.key])
-      if (current?.modifiedAt === entry.modifiedAt) {
+      if (current?.rev === entry.rev) {
         await database.syncOutbox.delete([entry.table, entry.key])
       }
     }

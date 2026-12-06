@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authErrorKind, returnError } from './authErrors'
+import { authErrorKind, isAuthGone, returnError } from './authErrors'
 import { NetworkError } from './remote'
 
 const named = (name: string, fields: Record<string, unknown> = {}) => Object.assign(new Error('x'), { name, ...fields })
@@ -33,5 +33,20 @@ describe('returnError (AC4, AC7)', () => {
     ['plain page', '', false, null],
   ])('%s', (_name, search, google, expected) => {
     expect(returnError(url(search), google)).toBe(expected)
+  })
+})
+
+describe('isAuthGone (AC24: only a confirmed gone account wipes the device)', () => {
+  it.each([
+    ['no stored session', named('AuthSessionMissingError'), true],
+    ['user not found (deleted account)', named('AuthApiError', { code: 'user_not_found', status: 403 }), true],
+    ['session not found', named('AuthApiError', { code: 'session_not_found', status: 403 }), true],
+    ['refresh token gone', named('AuthApiError', { code: 'refresh_token_not_found', status: 400 }), true],
+    ['rate limit', named('AuthApiError', { code: 'over_request_rate_limit', status: 429 }), false],
+    ['server error', named('AuthApiError', { code: 'unexpected_failure', status: 500 }), false],
+    ['network', new TypeError('Failed to fetch'), false],
+    ['anything else', new Error('boom'), false],
+  ])('%s → %s', (_name, error, expected) => {
+    expect(isAuthGone(error)).toBe(expected)
   })
 })

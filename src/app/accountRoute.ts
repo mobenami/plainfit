@@ -8,6 +8,7 @@ import {
   deleteAccount,
   getAuthState,
   hasWorkoutInProgress,
+  isAccountLinked,
   retryDownload,
   sendEmailSignIn,
   signOut,
@@ -55,9 +56,11 @@ export async function accountLoader({ request }: LoaderFunctionArgs): Promise<Ac
   const url = new URL(request.url)
   const inProgress = await hasWorkoutInProgress()
   let error: AuthErrorKind | null = null
-  // A return from Google or an email link is finished here, unless a workout
-  // is in progress: then the link doesn't sign in (AC9).
-  if (!(inProgress && getAuthState().status === 'guest')) {
+  const before = getAuthState()
+  // A return from Google or an email link is finished here, for a guest with
+  // no workout in progress (AC9). A signed-in user's link is ignored: it
+  // would replace this account's data without the sign-out warning (AC23).
+  if (before.status === 'guest' && !inProgress) {
     try {
       const outcome = await completeRedirect(url)
       if (outcome === 'signed-in') return redirect('/')
@@ -65,7 +68,10 @@ export async function accountLoader({ request }: LoaderFunctionArgs): Promise<Ac
       error = failureKind(caught)
     }
   }
-  return { auth: getAuthState(), inProgress, error }
+  const auth = getAuthState()
+  // Signed in but the first download never finished (AC27, also after a reload).
+  if (auth.status === 'signed-in' && !error && !(await isAccountLinked())) error = 'download-failed'
+  return { auth, inProgress, error }
 }
 
 export async function accountAction({ request }: ActionFunctionArgs): Promise<AccountActionData | Response | null> {

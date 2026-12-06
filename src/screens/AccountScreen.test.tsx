@@ -7,6 +7,7 @@ import { renderRoute, seedProgram } from '../test/renderRoute'
 const auth = vi.hoisted(() => ({
   getAuthState: vi.fn(),
   hasWorkoutInProgress: vi.fn(),
+  isAccountLinked: vi.fn(),
   completeRedirect: vi.fn(),
   startGoogleSignIn: vi.fn(),
   sendEmailSignIn: vi.fn(),
@@ -24,6 +25,7 @@ const SIGNED_IN = { status: 'signed-in', userId: 'u1', email: 'a@example.test' }
 beforeEach(() => {
   auth.getAuthState.mockReturnValue(GUEST)
   auth.hasWorkoutInProgress.mockResolvedValue(false)
+  auth.isAccountLinked.mockResolvedValue(true)
   auth.completeRedirect.mockResolvedValue(null)
   auth.sendEmailSignIn.mockResolvedValue(undefined)
   auth.verifyEmailCode.mockResolvedValue(undefined)
@@ -202,6 +204,20 @@ describe('signed in (AC20, AC21, AC27)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(text)
   })
 
+  it('ignores a sign-in link while already signed in (no silent account switch)', async () => {
+    renderRoute('/account?code=abc')
+    expect(await screen.findByText('Signed in as a@example.test')).toBeInTheDocument()
+    expect(auth.completeRedirect).not.toHaveBeenCalled()
+  })
+
+  it('signed in but never linked (after a reload): shows the download failure with "Try again"', async () => {
+    auth.isAccountLinked.mockResolvedValue(false)
+    renderRoute('/account')
+    const box = await alert()
+    expect(box).toHaveTextContent("Couldn't get your workouts from your account. Try again.")
+    expect(within(box).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
   it('"Try again" after a failed sync syncs now', async () => {
     setSyncStatus({ state: 'failed', pending: 1 })
     const { user } = renderRoute('/account')
@@ -209,10 +225,10 @@ describe('signed in (AC20, AC21, AC27)', () => {
     await waitFor(() => expect(auth.syncNow).toHaveBeenCalled())
   })
 
-  it('a failed download shows its message with "Try again"', async () => {
-    auth.completeRedirect.mockRejectedValue(new AuthFailure('download-failed'))
+  it('a failed download shows its message with "Try again", which retries', async () => {
+    auth.isAccountLinked.mockResolvedValue(false)
     auth.retryDownload.mockResolvedValue(undefined)
-    const { user, router } = renderRoute('/account?code=abc')
+    const { user, router } = renderRoute('/account')
     const box = await alert()
     expect(box).toHaveTextContent("Couldn't get your workouts from your account. Try again.")
     await user.click(within(box).getByRole('button', { name: 'Try again' }))

@@ -356,4 +356,39 @@ describe('failures, sign-out and a deleted account (AC22, AC24, AC25, AC27)', ()
     expect(await b.db.userPrograms.count()).toBe(0)
     expect((await getSyncState(b.untracked)).userId).toBeNull()
   })
+
+  it('a failed sign-out does not leave later syncs stopped', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    const failing = createSyncEngine({
+      remote: async () => ({ ...server.remote(USER), signOutLocally: async () => { throw new Error('storage') } }),
+      db: a.db,
+      untracked: a.untracked,
+    })
+    await expect(failing.signOutAndClear()).rejects.toThrow('storage')
+    // Linked again (as after a new sign-in), sync runs instead of staying stopped.
+    await a.untracked.syncState.put({ key: 'state', userId: USER, cursors: {} })
+    await onboard(a.db, P1, '2026-12-02T08:00:00.000Z') // the clear removed the program
+    await playWorkout(a.db, '2026-12-03T09:00:00.000Z')
+    await failing.sync()
+    expect(server.rows(USER, 'workoutSessions')).toHaveLength(1)
+  })
+
+  it('sync never throws when clearing a gone account fails; the status shows the failure', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await a.engine.syncAfterSignIn(USER)
+    server.deleteUser(USER)
+    const broken = createSyncEngine({
+      remote: async () => ({ ...server.remote(USER), signOutLocally: async () => { throw new Error('storage') } }),
+      db: a.db,
+      untracked: a.untracked,
+    })
+    await expect(broken.sync()).resolves.toBeUndefined()
+    expect(getSyncStatus().state).toBe('failed')
+  })
 })

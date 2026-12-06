@@ -49,6 +49,31 @@ const time = (row: ServerRow, column: string) => normalizeTime(str(row, column))
 const optionalTime = (row: ServerRow, column: string): string | null =>
   row[column] === null || row[column] === undefined ? null : time(row, column)
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * A jsonb array, checked at the sync boundary so a malformed row fails the
+ * pull here instead of breaking progression later.
+ */
+function arrayOf<T>(row: ServerRow, column: string, isItem: (item: unknown) => boolean): T[] {
+  const value = row[column]
+  if (!Array.isArray(value) || !value.every(isItem)) throw new Error(`Column ${column} has an unexpected shape`)
+  // Safe: every item passed the check of the fields progression reads.
+  return value as T[]
+}
+
+function retestOf(value: unknown): NonNullable<SyncRowByTable['placementResults']['retest']> {
+  if (
+    !isObject(value) || !isObject(value.previous) || typeof value.fromProgramSlug !== 'string' ||
+    typeof value.toProgramSlug !== 'string' || !Array.isArray(value.raised)
+  ) {
+    throw new Error('Column retest has an unexpected shape')
+  }
+  // Safe: the fields the retest screens read were checked above.
+  return value as unknown as NonNullable<SyncRowByTable['placementResults']['retest']>
+}
+
 /** The record's key in local terms. */
 function keyOf(table: SyncedTable, row: ServerRow): string {
   if (table === 'userPrograms') return PROGRAM_KEY
@@ -66,8 +91,7 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         plankSec: num(row, 'plank_sec'),
         takenAt: time(row, 'taken_at'),
       }
-      // Safe: the column holds exactly what toServer wrote from a RetestRecord.
-      if (row.retest) local.retest = row.retest as NonNullable<SyncRowByTable['placementResults']['retest']>
+      if (row.retest) local.retest = retestOf(row.retest)
       return local
     }
     case 'userPrograms': {
@@ -92,10 +116,9 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         status,
         startedAt: time(row, 'started_at'),
         endedAt: optionalTime(row, 'ended_at'),
-        // Safe: these jsonb columns hold exactly what toServer wrote from the local row.
-        plan: row.plan as SessionPlanEntry[],
-        skipped: row.skipped as number[],
-        levelChanges: row.level_changes as LevelChange[],
+        plan: arrayOf<SessionPlanEntry>(row, 'plan', (e) => isObject(e) && typeof e.position === 'number' && typeof e.target === 'number'),
+        skipped: arrayOf<number>(row, 'skipped', (e) => typeof e === 'number'),
+        levelChanges: arrayOf<LevelChange>(row, 'level_changes', (e) => isObject(e) && typeof e.position === 'number'),
       }
     }
     case 'sets':
@@ -169,5 +192,23 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
         set_number: r.setNumber, target: r.target, result: r.result, rating: r.rating, created_at: r.createdAt,
       }
     }
+  }
+}
+
+/**
+ * The pull's filter for rows after a cursor. An overlap start (key '') is
+ * "from this server time on", because the key columns are uuids and Postgres
+ * rejects comparing a uuid with ''. Otherwise (server time, key) > cursor,
+ * with values quoted, as timestamps hold ':' and '+'.
+ */
+export function cursorFilter(
+  after: SyncCursor | null,
+  keyColumn: string,
+): { kind: 'from'; at: string } | { kind: 'after'; expression: string } | null {
+  if (!after) return null
+  if (after.key === '') return { kind: 'from', at: after.at }
+  return {
+    kind: 'after',
+    expression: `server_updated_at.gt."${after.at}",and(server_updated_at.eq."${after.at}",${keyColumn}.gt."${after.key}")`,
   }
 }

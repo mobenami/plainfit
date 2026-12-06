@@ -50,6 +50,19 @@ const GENERIC: Record<AuthStep, AuthErrorKind> = {
   google: 'google-failed',
 }
 
+/**
+ * The server confirmed the account or session no longer exists: no stored
+ * session, or "user not found" / "session not found" (a deleted account's
+ * token gets a 403 from /user). A rate limit, a 500 or anything else is not
+ * proof, so it never wipes the device (AC24).
+ */
+export function isAuthGone(error: unknown): boolean {
+  if (named(error, 'AuthSessionMissingError')) return true
+  const api = apiError(error)
+  if (!api) return false
+  return api.code === 'user_not_found' || api.code === 'session_not_found' || api.code === 'refresh_token_not_found'
+}
+
 export function isNetworkError(error: unknown): boolean {
   return error instanceof NetworkError || error instanceof TypeError || named(error, 'AuthRetryableFetchError')
 }

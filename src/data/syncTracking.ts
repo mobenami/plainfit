@@ -33,6 +33,8 @@ export interface OutboxEntry {
   key: string
   /** When the record last changed on this device (ISO). The later change wins. */
   modifiedAt: string
+  /** Unique per change, so a push only clears the change it read, even within one millisecond. */
+  rev: string
 }
 
 const isSynced = (name: string): name is SyncedTable =>
@@ -89,7 +91,7 @@ export const syncTracking: Middleware<DBCore> = {
             const modifiedAt = new Date().toISOString()
             const entries: OutboxEntry[] = keys
               .filter((_, i) => !(i in failures))
-              .map((key) => ({ table: name, key: String(key), modifiedAt }))
+              .map((key) => ({ table: name, key: String(key), modifiedAt, rev: crypto.randomUUID() }))
             if (entries.length === 0) return Promise.resolve()
             notifyAfterCommit(req.trans)
             // Looked up here, not when the table is wrapped: during the version 3

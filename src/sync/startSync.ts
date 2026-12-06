@@ -6,6 +6,7 @@
 import { clearAccountData, getSyncState } from '../data/syncRepository'
 import { onOutboxChanged } from '../data/syncTracking'
 import { setSupabaseSignedOutHandler, storedSessionUser } from './client'
+import { DownloadFailedError } from './remote'
 import { getSupabaseRemote } from './supabaseRemote'
 import { createSyncEngine, type SyncEngine } from './syncEngine'
 import { emitSyncEvent, setSyncStatus } from './syncStatus'
@@ -39,12 +40,26 @@ export function startSync(env: SyncEnvironment = defaultEnvironment()): () => vo
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const run = () => {
-    if (!signedIn()) return
+    const user = storedSessionUser()
+    if (!user) return
     if (!env.isOnline()) {
       setSyncStatus({ state: 'offline' })
       return
     }
-    void env.engine.sync()
+    void (async () => {
+      // Signed in but never linked: the first download failed (AC27) or the
+      // app closed before it finished. Finish it now, so guest data uploads
+      // and the account's data arrives.
+      if ((await getSyncState()).userId === null) {
+        await env.engine.syncAfterSignIn(user.id).catch((error: unknown) => {
+          // The engine already set the status to failed or offline; the
+          // account screen offers "Try again".
+          if (!(error instanceof DownloadFailedError)) setSyncStatus({ state: 'failed' })
+        })
+        return
+      }
+      await env.engine.sync()
+    })()
   }
 
   setSupabaseSignedOutHandler(() => {

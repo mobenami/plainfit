@@ -20,6 +20,11 @@ const { DEBOUNCE_MS, prepareSync, startSync } = await import('./startSync')
 
 const signIn = () =>
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: { id: 'u1', email: 'a@example.test' } }))
+/** Signed in, with this device's data already linked to the account. */
+const signInLinked = async () => {
+  signIn()
+  await untrackedDb.syncState.put({ key: 'state', userId: 'u1', cursors: {} })
+}
 
 function fakeEngine() {
   return {
@@ -58,30 +63,44 @@ describe('startSync triggers (AC16, AC17, AC29)', () => {
     expect(engine.sync).not.toHaveBeenCalled()
   })
 
-  it('syncs on start, when back online and when the app is visible again', () => {
-    signIn()
+  it('syncs on start, when back online and when the app is visible again', async () => {
+    await signInLinked()
     const engine = fakeEngine()
     start(engine)
-    expect(engine.sync).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalledTimes(1))
     window.dispatchEvent(new Event('online'))
-    expect(engine.sync).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalledTimes(2))
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(engine.sync).toHaveBeenCalledTimes(3) // jsdom is always "visible"
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalledTimes(3)) // jsdom is always "visible"
+    expect(engine.syncAfterSignIn).not.toHaveBeenCalled()
   })
 
-  it('syncs once, 2 s after the last of several local changes', () => {
-    vi.useFakeTimers()
+  it('signed in but never linked (a failed first download, then a reload): finishes the first sync', async () => {
     signIn()
     const engine = fakeEngine()
     start(engine)
-    engine.sync.mockClear()
-    outbox.listener?.()
-    vi.advanceTimersByTime(DEBOUNCE_MS - 500)
-    outbox.listener?.()
-    vi.advanceTimersByTime(DEBOUNCE_MS - 1)
+    await vi.waitFor(() => expect(engine.syncAfterSignIn).toHaveBeenCalledWith('u1'))
     expect(engine.sync).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
-    expect(engine.sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('syncs once, 2 s after the last of several local changes', async () => {
+    await signInLinked()
+    const engine = fakeEngine()
+    start(engine)
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalledTimes(1))
+    engine.sync.mockClear()
+    // The async advance also runs fake-indexeddb's own timers, so the IndexedDB read in run() completes.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    outbox.listener?.()
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 500)
+    outbox.listener?.()
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1)
+    expect(engine.sync).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+      expect(engine.sync).toHaveBeenCalledTimes(1)
+    })
     expect(engine.refreshPending).toHaveBeenCalledTimes(3) // start + 2 changes
   })
 
