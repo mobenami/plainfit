@@ -1,19 +1,21 @@
 // Past workouts on this device, for home and history. Read-only.
 
+import { catalog } from './catalog'
+import { firstPlacementFor } from '../domain/placement'
 import { db as defaultDb, type PlacementResultRow, type PlainFitDb, type SetRow } from './db'
 import type { SessionWithSets } from './workoutRepository'
 
 export interface History {
   /** Every ended workout with its sets, newest first; includes ones with no sets. */
   ended: SessionWithSets[]
-  /** The onboarding placement test: the first one taken. */
+  /** The onboarding test the "New" tag compares with (`firstPlacementFor`). */
   firstPlacement: PlacementResultRow | null
 }
 
 export async function getHistory(database: PlainFitDb = defaultDb): Promise<History> {
   return database.transaction(
     'r',
-    [database.workoutSessions, database.sets, database.placementResults],
+    [database.workoutSessions, database.sets, database.placementResults, database.userPrograms],
     async () => {
       // A workout in progress has no endedAt, so the index leaves it out.
       const sessions = await database.workoutSessions.orderBy('endedAt').reverse().toArray()
@@ -29,7 +31,11 @@ export async function getHistory(database: PlainFitDb = defaultDb): Promise<Hist
         else bySession.set(set.sessionId, [set])
       }
       const ended = sessions.map((session) => ({ session, sets: bySession.get(session.id) ?? [] }))
-      const firstPlacement = (await database.placementResults.orderBy('takenAt').first()) ?? null
+      const program = await database.userPrograms.toCollection().first()
+      const placements = await database.placementResults.toArray()
+      const firstPlacement = program
+        ? firstPlacementFor(placements, program.programSlug, catalog)
+        : (placements.toSorted((a, b) => a.takenAt.localeCompare(b.takenAt))[0] ?? null)
       return { ended, firstPlacement }
     },
   )

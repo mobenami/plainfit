@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { untrackedDb } from '../data/db'
+import { getSyncState } from '../data/syncRepository'
+import { AUTH_STORAGE_KEY } from './client'
+import type { SyncEngine } from './syncEngine'
+import { getSyncStatus, setSyncStatus } from './syncStatus'
+
+const outbox = vi.hoisted(() => ({ listener: null as null | (() => void) }))
+vi.mock('../data/syncTracking', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../data/syncTracking')>()),
+  onOutboxChanged: (listener: () => void) => {
+    outbox.listener = listener
+    return () => {
+      outbox.listener = null
+    }
+  },
+}))
+
+const { DEBOUNCE_MS, prepareSync, startSync } = await import('./startSync')
+
+const signIn = () =>
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: { id: 'u1', email: 'a@example.test' } }))
+
+function fakeEngine() {
+  return {
+    sync: vi.fn(async () => {}),
+    syncAfterSignIn: vi.fn(async () => {}),
+    signOutAndClear: vi.fn(async () => {}),
+    deleteAccount: vi.fn(async () => {}),
+    refreshPending: vi.fn(async () => {}),
+  } satisfies SyncEngine
+}
+
+let stop: () => void = () => {}
+let online = true
+
+beforeEach(() => {
+  online = true
+})
+
+afterEach(() => {
+  stop()
+  vi.useRealTimers()
+  localStorage.clear()
+  setSyncStatus({ state: 'idle', pending: 0 })
+})
+
+const start = (engine: SyncEngine) => {
+  stop = startSync({ engine, window, document, isOnline: () => online })
+}
+
+describe('startSync triggers (AC16, AC17, AC29)', () => {
+  it('a guest never syncs', () => {
+    const engine = fakeEngine()
+    start(engine)
+    window.dispatchEvent(new Event('online'))
+    outbox.listener?.()
+    expect(engine.sync).not.toHaveBeenCalled()
+  })
+
+  it('syncs on start, when back online and when the app is visible again', () => {
+    signIn()
+    const engine = fakeEngine()
+    start(engine)
+    expect(engine.sync).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('online'))
+    expect(engine.sync).toHaveBeenCalledTimes(2)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(engine.sync).toHaveBeenCalledTimes(3) // jsdom is always "visible"
+  })
+
+  it('syncs once, 2 s after the last of several local changes', () => {
+    vi.useFakeTimers()
+    signIn()
+    const engine = fakeEngine()
+    start(engine)
+    engine.sync.mockClear()
+    outbox.listener?.()
+    vi.advanceTimersByTime(DEBOUNCE_MS - 500)
+    outbox.listener?.()
+    vi.advanceTimersByTime(DEBOUNCE_MS - 1)
+    expect(engine.sync).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(engine.sync).toHaveBeenCalledTimes(1)
+    expect(engine.refreshPending).toHaveBeenCalledTimes(3) // start + 2 changes
+  })
+
+  it('offline: shows offline and does not try', () => {
+    signIn()
+    online = false
+    const engine = fakeEngine()
+    start(engine)
+    expect(engine.sync).not.toHaveBeenCalled()
+    expect(getSyncStatus().state).toBe('offline')
+  })
+})
+
+describe('prepareSync (AC24, AC25)', () => {
+  it("clears an account's data when its session is gone", async () => {
+    await untrackedDb.syncState.put({ key: 'state', userId: 'u1', cursors: {} })
+    await untrackedDb.userChainLevels.put({ chain: 'push', level: 3, updatedAt: 't' })
+    await prepareSync()
+    expect((await getSyncState()).userId).toBeNull()
+    expect(await untrackedDb.userChainLevels.count()).toBe(0)
+  })
+
+  it('keeps the data while the session is stored, and leaves guest data alone', async () => {
+    await untrackedDb.userChainLevels.put({ chain: 'push', level: 3, updatedAt: 't' })
+    await prepareSync() // guest
+    expect(await untrackedDb.userChainLevels.count()).toBe(1)
+    signIn()
+    await untrackedDb.syncState.put({ key: 'state', userId: 'u1', cursors: {} })
+    await prepareSync()
+    expect(await untrackedDb.userChainLevels.count()).toBe(1)
+  })
+})

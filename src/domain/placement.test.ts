@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
-import { assignProgram, placementLevel, programLevelFor, type PlacementResults } from './placement'
+import {
+  assignProgram,
+  currentPlacement,
+  firstPlacementFor,
+  placementLevel,
+  programLevelFor,
+  type PlacementResults,
+} from './placement'
 
 const r = (pushUpsMax: number, squats60s: number, plankSec: number): PlacementResults => ({
   pushUpsMax,
@@ -104,5 +111,39 @@ describe('placementLevel boundaries (spec AC22)', () => {
   it('throws when the rules leave a gap', () => {
     const gappy = rules.filter((rule) => !(rule.chain === 'push' && rule.minResult === 0))
     expect(() => placementLevel('push', r(0, 0, 0), gappy)).toThrow()
+  })
+})
+
+describe('currentPlacement and firstPlacementFor (auth plan: placement after a merge)', () => {
+  const BEGINNER = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
+  const INTERMEDIATE = { pushUpsMax: 10, squats60s: 35, plankSec: 60 }
+  const test = (takenAt: string, results: PlacementResults, toProgramSlug?: string) => ({
+    ...results,
+    takenAt,
+    ...(toProgramSlug ? { retest: { toProgramSlug } } : {}),
+  })
+  const onDec1 = test('2026-12-01T08:00:00.000Z', BEGINNER)
+  const onDec2Other = test('2026-12-02T08:00:00.000Z', INTERMEDIATE)
+  const retestDec3 = test('2026-12-03T08:00:00.000Z', { pushUpsMax: 14, squats60s: 18, plankSec: 30 }, 'beginner_3x')
+
+  it.each([
+    ['no tests', [], 'beginner_3x', null],
+    ['one test', [onDec1], 'beginner_3x', onDec1],
+    ['a newer test for another program is ignored', [onDec1, onDec2Other], 'beginner_3x', onDec1],
+    ['a retest counts through the program it left', [onDec1, onDec2Other, retestDec3], 'beginner_3x', retestDec3],
+    ['the newer of two for the program', [onDec1, test('2026-12-04T08:00:00.000Z', BEGINNER)], 'beginner_3x', test('2026-12-04T08:00:00.000Z', BEGINNER)],
+    ['none for the program: the newest overall', [onDec1, onDec2Other], 'advanced_3x', onDec2Other],
+  ])('currentPlacement: %s', (_name, tests, program, expected) => {
+    expect(currentPlacement(tests, program, catalog)).toEqual(expected)
+  })
+
+  it.each([
+    ['no tests', [], 'beginner_3x', null],
+    ['one test', [onDec1], 'beginner_3x', onDec1],
+    ['the current program\'s onboarding test, not an older one for another', [onDec2Other, test('2026-12-05T08:00:00.000Z', BEGINNER)], 'beginner_3x', test('2026-12-05T08:00:00.000Z', BEGINNER)],
+    ['a retest is never the basis', [onDec2Other, retestDec3], 'beginner_3x', onDec2Other],
+    ['none for the program: the earliest', [onDec1, onDec2Other], 'advanced_3x', onDec1],
+  ])('firstPlacementFor: %s', (_name, tests, program, expected) => {
+    expect(firstPlacementFor(tests, program, catalog)).toEqual(expected)
   })
 })

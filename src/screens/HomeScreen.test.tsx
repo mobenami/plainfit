@@ -142,6 +142,8 @@ describe('HomeScreen: full home (history spec)', () => {
     expect(screen.getByText('No workouts yet. Start your first one.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Last workout' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history')
+    // Auth spec AC1.
+    expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account')
     expect(screen.getByRole('button', { name: 'Start workout' })).toBeInTheDocument()
   })
 

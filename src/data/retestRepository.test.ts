@@ -38,6 +38,17 @@ async function onboard(results: PlacementResults = P1) {
 const levelMap = async (database: PlainFitDb) =>
   Object.fromEntries((await database.userChainLevels.toArray()).map((l) => [l.chain, l]))
 
+describe('saveRetest after a sync merge (auth plan)', () => {
+  it("compares with the current program's newest test, not another device's newer one", async () => {
+    const database = await onboard()
+    await database.placementResults.add({
+      id: crypto.randomUUID(), pushUpsMax: 10, squats60s: 35, plankSec: 60, takenAt: day(12, 2).toISOString(),
+    })
+    await saveRetest({ results: { pushUpsMax: 14, squats60s: 18, plankSec: 30 }, now: day(12, 3) }, database)
+    expect((await getLatestRetest(database))?.previous).toEqual(P1)
+  })
+})
+
 describe('saveRetest (retest spec AC5-AC12, AC16)', () => {
   it('same program: adds the retest, raises push only, leaves the program alone', async () => {
     const database = await onboard()

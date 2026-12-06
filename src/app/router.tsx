@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AccountScreen } from '../screens/AccountScreen'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { HistoryWorkoutScreen } from '../screens/HistoryWorkoutScreen'
 import { HomeScreen } from '../screens/HomeScreen'
@@ -11,6 +12,7 @@ import { RetestResultScreen } from '../screens/RetestResultScreen'
 import { SquatsScreen } from '../screens/SquatsScreen'
 import { WorkoutScreen } from '../screens/WorkoutScreen'
 import { WorkoutSummaryScreen } from '../screens/WorkoutSummaryScreen'
+import { accountAction, accountLoader } from './accountRoute'
 import { historyLoader, historyWorkoutLoader } from './historyRoute'
 import { homeAction, homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
 import { OnboardingLayout } from './OnboardingLayout'
@@ -36,6 +38,8 @@ export const routes: RouteObject[] = [
       { path: '/workout/summary', loader: summaryLoader, element: <WorkoutSummaryScreen /> },
       { path: '/history', loader: historyLoader, element: <HistoryScreen /> },
       { path: '/history/:id', loader: historyWorkoutLoader, element: <HistoryWorkoutScreen /> },
+      // Works with or without a program: a returning user signs in before onboarding (auth spec AC2, AC3).
+      { path: '/account', loader: accountLoader, action: accountAction, element: <AccountScreen /> },
       { path: '/retest/result', loader: retestResultLoader, element: <RetestResultScreen /> },
       {
         // The retest reuses onboarding's steps and in-memory draft (retest spec AC4).
@@ -58,6 +62,7 @@ export const routes: RouteObject[] = [
       },
       { path: '/onboarding/result', loader: resultLoader, element: <PlacementResultScreen /> },
       {
+        id: 'onboarding',
         path: '/onboarding',
         loader: requireNoProgramLoader,
         element: <OnboardingLayout />,

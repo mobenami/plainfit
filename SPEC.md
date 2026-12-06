@@ -6,7 +6,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 ## Platform & stack
 - **PWA** (installable, works offline). One codebase for Android, iOS and desktop.
 - **Frontend:** Vite + React + TypeScript, `vite-plugin-pwa` (manifest + service worker), Dexie (IndexedDB) for local data.
-- **Backend:** Supabase: Postgres, Auth (Google + email magic link), Row Level Security. No custom server in v1.
+- **Backend:** Supabase: Postgres, Auth (Google + email sign-in: one email with a link and a 6-digit code), Row Level Security. No custom server in v1.
 - **Hosting:** Cloudflare Workers (static assets), auto-deploy from GitHub `main`, preview deploys per branch.
 - Mobile-first UI. Large tap targets, usable mid-workout.
 
@@ -20,11 +20,12 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - **Catalog & programs:** `fitness_seed.sql` (tables `exercises`, `programs`, `program_days`, `program_slots`, `placement_rules`). Read-only for clients.
 - **User data (to add, all with RLS `user_id = auth.uid()`):**
   - `user_programs`: user_id, program_slug, started_at, next_day_code, retest_dismissed_at (last "Not now" on the 5-week retest prompt; null if none)
-  - `user_chain_levels`: user_id, chain, level, updated_at
+  - `user_chain_levels`: user_id, chain, level, level_updated_at (when the level last changed; progression reads it)
   - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
   - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
   - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at, retest (null for the onboarding test; for a retest: previous results, from and to program, raised chains with old and new level). The retest result screen reads it, so sync must carry it.
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
+- **Sync:** every user table also has `modified_at` (the client's time of the change; the later change wins per row), `server_updated_at` (the pull cursor) and `deleted` (a tombstone). On the device, an outbox records each local change until it is uploaded.
 
 ## User flow
 1. **Onboarding:** the placement test (max push-ups, squats in 60 s, plank hold). There is no health check (removed 2026-12-03).

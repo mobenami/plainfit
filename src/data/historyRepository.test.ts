@@ -73,6 +73,15 @@ describe('getHistory (history spec AC12, AC13, AC18)', () => {
     expect((await getHistory(database)).firstPlacement).toMatchObject(P1)
   })
 
+  it("after a sync merge, uses the current program's onboarding test, not an earlier one for another program (auth spec open question 2)", async () => {
+    const database = await onboard()
+    // Another device's onboarding test, a day earlier, for the intermediate program.
+    await database.placementResults.add({
+      id: crypto.randomUUID(), pushUpsMax: 10, squats60s: 35, plankSec: 60, takenAt: new Date(2026, 10, 30, 8).toISOString(),
+    })
+    expect((await getHistory(database)).firstPlacement).toMatchObject(P1)
+  })
+
   it('is empty on a device with no workouts', async () => {
     expect(await getHistory(await onboard())).toMatchObject({ ended: [] })
     expect(await getHistory(freshDb())).toEqual({ ended: [], firstPlacement: null })

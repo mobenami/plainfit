@@ -11,3 +11,16 @@
 .text {
   font-size: var(--font-size-lg);
 }
+
+/* Auth spec AC2: secondary to "Start placement test", so a link, not a button. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target-min);
+  color: var(--color-accent);
+}
+
+.link:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}

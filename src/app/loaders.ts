@@ -2,6 +2,7 @@ import { redirect, type ActionFunctionArgs } from 'react-router'
 import { catalog } from '../data/catalog'
 import { getSavedProgram, saveOnboarding, type SavedProgram } from '../data/onboardingRepository'
 import { getHistory } from '../data/historyRepository'
+import { getAuthState } from '../sync/auth'
 import { dismissRetestPrompt, getRetestDue } from '../data/retestRepository'
 import { getHomeStatus, startSession } from '../data/workoutRepository'
 import { formatWorkoutDate, newVariantSlugs, streak, type Streak } from '../domain/history'
@@ -126,10 +127,16 @@ export async function homeAction({ request }: ActionFunctionArgs): Promise<HomeA
   return redirect('/workout')
 }
 
+export interface OnboardingData {
+  /** Auth spec AC2: the intro offers sign-in to guests only. */
+  signedIn: boolean
+}
+
 /** Onboarding steps are only for users without a saved program. */
-export async function requireNoProgramLoader(): Promise<Response | null> {
+export async function requireNoProgramLoader(): Promise<OnboardingData | Response> {
   const saved = await getSavedProgram()
-  return saved ? redirect('/') : null
+  if (saved) return redirect('/')
+  return { signedIn: getAuthState().status === 'signed-in' }
 }
 
 export interface ResultData {

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import type { SyncRecord } from '../data/syncRepository'
+import { fromServer, normalizeTime, toServer } from './rowMapping'
+
+const USER = 'u1'
+const T = '2026-12-01T08:00:00.000Z'
+
+describe('normalizeTime', () => {
+  it.each([
+    ['2026-12-01T08:00:00+00:00', '2026-12-01T08:00:00.000Z'],
+    ['2026-12-01T08:00:00.123456+00:00', '2026-12-01T08:00:00.123Z'],
+    ['2026-12-01T10:00:00.5+02:00', '2026-12-01T08:00:00.500Z'],
+    ['2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z'],
+  ])('%s → %s', (value, expected) => {
+    expect(normalizeTime(value)).toBe(expected)
+  })
+
+  it('rejects a value that is not a time', () => {
+    expect(() => normalizeTime('soon')).toThrow()
+  })
+})
+
+// Each local record, the row toServer writes, and the row the server returns for it.
+const cases: { name: string; record: SyncRecord; written: Record<string, unknown>; returned: Record<string, unknown> }[] = [
+  {
+    name: 'placement result (retest)',
+    record: {
+      table: 'placementResults', key: 'p1', modifiedAt: T,
+      row: { id: 'p1', pushUpsMax: 14, squats60s: 18, plankSec: 30, takenAt: T,
+        retest: { previous: { pushUpsMax: 3, squats60s: 15, plankSec: 25 }, fromProgramSlug: 'beginner_3x', toProgramSlug: 'beginner_3x', raised: [] } },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'p1', push_ups_max: 14, squats_60s: 18, plank_sec: 30, taken_at: T,
+      retest: { previous: { pushUpsMax: 3, squats60s: 15, plankSec: 25 }, fromProgramSlug: 'beginner_3x', toProgramSlug: 'beginner_3x', raised: [] } },
+    returned: { taken_at: '2026-12-01T08:00:00+00:00', modified_at: '2026-12-01T08:00:00+00:00' },
+  },
+  {
+    name: 'placement result (onboarding, no retest)',
+    record: { table: 'placementResults', key: 'p0', modifiedAt: T, row: { id: 'p0', pushUpsMax: 3, squats60s: 15, plankSec: 25, takenAt: T } },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'p0', push_ups_max: 3, squats_60s: 15, plank_sec: 25, taken_at: T, retest: null },
+    returned: {},
+  },
+  {
+    name: 'program',
+    record: { table: 'userPrograms', key: 'program', modifiedAt: T, row: { programSlug: 'beginner_3x', startedAt: T, nextDayCode: 'B', retestDismissedAt: T } },
+    written: { user_id: USER, modified_at: T, deleted: false, program_slug: 'beginner_3x', started_at: T, next_day_code: 'B', retest_dismissed_at: T },
+    returned: { retest_dismissed_at: '2026-12-01T08:00:00.000000+00:00' },
+  },
+  {
+    name: 'chain level',
+    record: { table: 'userChainLevels', key: 'push', modifiedAt: T, row: { chain: 'push', level: 3, updatedAt: T } },
+    written: { user_id: USER, modified_at: T, deleted: false, chain: 'push', level: 3, level_updated_at: T },
+    returned: { level_updated_at: '2026-12-01T08:00:00.000001+00:00' },
+  },
+  {
+    name: 'workout in progress',
+    record: {
+      table: 'workoutSessions', key: 'w1', modifiedAt: T,
+      row: { id: 'w1', programSlug: 'beginner_3x', dayCode: 'A', status: 'active', startedAt: T, endedAt: null,
+        plan: [{ position: 1, chain: 'squat', exerciseSlug: 'bodyweight-squat', baseSets: 2, sets: 2, target: 9 }], skipped: [], levelChanges: [] },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'w1', program_slug: 'beginner_3x', day_code: 'A', status: 'active',
+      started_at: T, ended_at: null, plan: [{ position: 1, chain: 'squat', exerciseSlug: 'bodyweight-squat', baseSets: 2, sets: 2, target: 9 }],
+      skipped: [], level_changes: [] },
+    returned: { started_at: '2026-12-01T08:00:00+00:00' },
+  },
+  {
+    name: 'unrated set',
+    record: {
+      table: 'sets', key: 's1', modifiedAt: T,
+      row: { id: 's1', sessionId: 'w1', slotPosition: 1, exerciseSlug: 'bodyweight-squat', setNumber: 1, target: 9, result: 9, rating: null, createdAt: T },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 's1', session_id: 'w1', slot_position: 1, exercise_slug: 'bodyweight-squat',
+      set_number: 1, target: 9, result: 9, rating: null, created_at: T },
+    returned: { created_at: '2026-12-01T08:00:00.000+00:00' },
+  },
+]
+
+describe('toServer and fromServer', () => {
+  it.each(cases)('$name: maps to snake_case and back, with times normalized', ({ record, written, returned }) => {
+    expect(toServer(record, USER)).toEqual(written)
+    const serverRow = { ...written, ...returned, server_updated_at: '2026-12-06T13:13:08.38625+00:00' }
+    const { record: back, cursor } = fromServer(record.table, serverRow)
+    expect(back).toEqual(record)
+    expect(cursor.at).toBe('2026-12-06T13:13:08.38625+00:00') // kept exact for the next page
+  })
+
+  it.each([
+    ['placementResults', 'p1', { id: 'p1' }],
+    ['userChainLevels', 'push', { chain: 'push' }],
+    ['workoutSessions', 'w1', { id: 'w1' }],
+    ['sets', 's1', { id: 's1' }],
+  ] as const)('a %s tombstone carries only the key', (table, key, keyColumns) => {
+    const tombstone = { table, key, modifiedAt: T, row: null } as SyncRecord
+    expect(toServer(tombstone, USER)).toEqual({ user_id: USER, modified_at: T, deleted: true, ...keyColumns })
+    const back = fromServer(table, { ...keyColumns, user_id: USER, modified_at: T, deleted: true, server_updated_at: T })
+    expect(back.record).toEqual(tombstone)
+  })
+
+  it('never writes a program tombstone', () => {
+    expect(() => toServer({ table: 'userPrograms', key: 'program', modifiedAt: T, row: null }, USER)).toThrow()
+  })
+})
