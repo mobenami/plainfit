@@ -1,0 +1,31 @@
+import type { DayPlan } from '../../domain/program'
+import styles from './ProgramDays.module.css'
+
+/**
+ * The A/B rotation line and one region per workout day listing its exercises
+ * in slot order. Shared by the onboarding and retest results.
+ */
+export function ProgramDays({ days, headingLevel = 3 }: { days: DayPlan[]; headingLevel?: 2 | 3 }) {
+  // h3 under the onboarding result's program h2; h2 on the retest result, so the
+  // days don't read as part of "What changed".
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  return (
+    <>
+      <p className={styles.rotation}>
+        You alternate the two workouts: A, B, A one week, then B, A, B the next.
+      </p>
+      {days.map((day) => (
+        <section key={day.dayCode} className={styles.card} aria-labelledby={`day-${day.dayCode}`}>
+          <Heading id={`day-${day.dayCode}`} className={styles.dayName}>
+            {day.label}
+          </Heading>
+          <ol className={styles.exercises}>
+            {day.exercises.map((exercise) => (
+              <li key={exercise.slug}>{exercise.name}</li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </>
+  )
+}

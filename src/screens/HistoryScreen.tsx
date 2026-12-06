@@ -40,6 +40,9 @@ export function HistoryScreen() {
           </section>
         </>
       )}
+      <Link to="/retest" className={styles.retestLink}>
+        Retake placement test
+      </Link>
     </Screen>
   )
 }

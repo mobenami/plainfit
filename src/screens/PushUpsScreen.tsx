@@ -7,8 +7,9 @@ import { ScreenHeader } from '../components/ScreenHeader'
 import { Stepper } from '../components/Stepper'
 import { exerciseBySlug } from '../data/catalog'
 import styles from './Onboarding.module.css'
+import type { PlacementStepProps } from './placement/types'
 
-export function PushUpsScreen() {
+export function PushUpsScreen({ basePath = '/onboarding' }: PlacementStepProps) {
   const { draft, setDraft } = useOnboardingDraft()
   const [count, setCount] = useState(draft.pushUps ?? 0)
   const navigate = useNavigate()
@@ -16,12 +17,12 @@ export function PushUpsScreen() {
 
   const next = () => {
     setDraft({ pushUps: count })
-    navigate('/onboarding/squats')
+    navigate(`${basePath}/squats`)
   }
 
   return (
     <Screen actions={<Button onClick={next}>Next</Button>}>
-      <ScreenHeader title="Push-ups" backTo="/onboarding" />
+      <ScreenHeader title="Push-ups" backTo={basePath} />
       <p className={styles.text}>
         Do as many full push-ups as you can in one set. Stop when your form breaks. If you
         can&apos;t do one, leave it at 0.

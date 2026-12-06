@@ -19,6 +19,7 @@ import {
   programWeek,
   type LastSlotSession,
 } from '../domain/progression'
+import { placementLevel } from '../domain/placement'
 import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
 
 export interface SessionWithSets {
@@ -26,18 +27,21 @@ export interface SessionWithSets {
   sets: SetRow[]
 }
 
-const PLACEMENT_FIELD: Record<PlacementTest, keyof Omit<PlacementResultRow, 'id' | 'takenAt'>> = {
+const PLACEMENT_FIELD: Record<PlacementTest, keyof Omit<PlacementResultRow, 'id' | 'takenAt' | 'retest'>> = {
   push_ups_max: 'pushUpsMax',
   squats_60s: 'squats60s',
   plank_sec: 'plankSec',
 }
 
-/** The placement result for a chain while its level is still the one placement gave. */
-function placementValueFor(
-  level: UserChainLevelRow,
-  placement: PlacementResultRow | undefined,
-): number | null {
-  if (!placement || level.updatedAt !== placement.takenAt) return null
+/**
+ * The placement result behind a chain's level: the test that set it (same
+ * timestamp), while the level is still that test's placement level. A retest
+ * that left the chain alone doesn't take over its basis (retest spec AC11).
+ */
+function placementValueFor(level: UserChainLevelRow, placements: PlacementResultRow[]): number | null {
+  const placement = placements.find((p) => p.takenAt === level.updatedAt)
+  if (!placement) return null
+  if (placementLevel(level.chain, placement, catalog.placementRules) !== level.level) return null
   const rule = catalog.placementRules.find((r) => r.chain === level.chain)
   return rule ? placement[PLACEMENT_FIELD[rule.test]] : null
 }
@@ -121,7 +125,7 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
       if (existing) return existing.id
       const program = await database.userPrograms.toCollection().first()
       if (!program) throw new Error('No program to start a workout from')
-      const placement = await database.placementResults.orderBy('takenAt').last()
+      const placements = await database.placementResults.toArray()
       const levels = await database.userChainLevels.toArray()
       const ended = (await database.workoutSessions.where('status').equals('ended').toArray()).toSorted(
         byEndedDesc,
@@ -142,7 +146,7 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
         return {
           slot,
           level: levelRow.level,
-          placementValue: placementValueFor(levelRow, placement),
+          placementValue: placementValueFor(levelRow, placements),
           last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt),
         }
       })

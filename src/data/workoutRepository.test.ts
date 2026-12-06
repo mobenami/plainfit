@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { catalog } from './catalog'
 import { PlainFitDb } from './db'
 import { saveOnboarding } from './onboardingRepository'
+import { saveRetest } from './retestRepository'
 import {
   endSession,
   getActiveSession,
@@ -398,5 +399,51 @@ describe('getHomeStatus (spec AC3, AC5)', () => {
     })
     await startSession(day(1), database)
     expect(await getHomeStatus(day(1), database)).toMatchObject({ inProgress: true })
+  })
+})
+
+describe('targets after a placement retest (retest spec AC11)', () => {
+  it('starts raised chains fresh from the new result and leaves the others as they were', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1)) // Workout A, as prescribed
+    await saveRetest({ results: { pushUpsMax: 14, squats60s: 18, plankSec: 30 }, now: day(3, 8) }, database)
+
+    // Workout B: squat untouched (65% of the first test's 15), push 4 from 65% of 14.
+    const b = await play(database, day(3))
+    expect(targets(b).slice(0, 2)).toEqual([
+      ['bodyweight_squat', 9, 2],
+      ['push_up', 9, 2],
+    ])
+
+    // The next Workout A: squat from its history (9, 9 Good → 10), push still fresh.
+    await startSession(day(5), database)
+    expect(targets((await activePlan(database)).plan).slice(0, 2)).toEqual([
+      ['bodyweight_squat', 10, 2],
+      ['push_up', 9, 2],
+    ])
+  })
+
+  it('starts every slot fresh after a program change', async () => {
+    const database = await onboard(P1)
+    await play(database, day(1))
+    await saveRetest({ results: { pushUpsMax: 10, squats60s: 35, plankSec: 60 }, now: day(3, 8) }, database)
+    await startSession(day(3), database)
+    expect(targets((await activePlan(database)).plan)).toEqual([
+      ['push_up', 8, 3],
+      ['split_squat', 12, 3],
+      ['prone_ytw', 10, 3],
+      ['single_leg_glute_bridge', 8, 3],
+      ['plank_shoulder_tap', 39, 3],
+      ['mountain_climbers', 30, 2],
+    ])
+  })
+
+  it('uses target_min for a chain kept above its new placement level', async () => {
+    const database = await onboard(P1)
+    // Push already at 5 (earned), retest places it at 4: kept at 5, set by the program change.
+    await database.userChainLevels.put({ chain: 'push', level: 5, updatedAt: day(2).toISOString() })
+    await saveRetest({ results: { pushUpsMax: 10, squats60s: 35, plankSec: 60 }, now: day(3, 8) }, database)
+    await startSession(day(3), database)
+    expect(targets((await activePlan(database)).plan)[0]).toEqual(['decline_push_up', 8, 3])
   })
 })

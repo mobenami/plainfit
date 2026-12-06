@@ -11,10 +11,11 @@ import { useCountdown } from '../hooks/useCountdown'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
 import styles from './Onboarding.module.css'
+import type { PlacementStepProps } from './placement/types'
 
 const DURATION_SEC = 60
 
-export function SquatsScreen() {
+export function SquatsScreen({ basePath = '/onboarding' }: PlacementStepProps) {
   const { draft, setDraft } = useOnboardingDraft()
   const navigate = useNavigate()
   const [count, setCount] = useState(draft.squats ?? 0)
@@ -25,7 +26,7 @@ export function SquatsScreen() {
   useWakeLock(countdown.status === 'running')
   const cue = exerciseBySlug('bodyweight_squat').cues
 
-  if (draft.pushUps === undefined) return <Navigate to="/onboarding" replace />
+  if (draft.pushUps === undefined) return <Navigate to={basePath} replace />
 
   const { status } = countdown
   // Coming back from the plank step: show the count already given.
@@ -38,7 +39,7 @@ export function SquatsScreen() {
   }
   const next = () => {
     setDraft({ squats: count })
-    navigate('/onboarding/plank')
+    navigate(`${basePath}/plank`)
   }
 
   let actions
@@ -59,7 +60,7 @@ export function SquatsScreen() {
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title="Squats in 60 seconds" backTo="/onboarding/push-ups" />
+      <ScreenHeader title="Squats in 60 seconds" backTo={`${basePath}/push-ups`} />
       <p className={styles.text}>
         Do as many bodyweight squats as you can in 60 seconds. Rest if you need to; the clock keeps
         running.

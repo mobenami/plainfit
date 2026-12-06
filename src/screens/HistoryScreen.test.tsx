@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { endSession, logSet, rateExercise, startSession, switchToEasier } from '../data/workoutRepository'
 import { renderRoute, seedProgram } from '../test/renderRoute'
@@ -99,5 +99,20 @@ describe('HistoryScreen (history spec AC12-AC17)', () => {
       ['Dec 3', 'Bodyweight Squat', '9 reps'],
       ['Dec 5', 'Bodyweight Squat', '10 reps'],
     ])
+  })
+})
+
+describe('HistoryScreen: retest link (retest spec AC2)', () => {
+  it('links to the retest with no workouts and with some', async () => {
+    await seedProgram(P1)
+    renderRoute('/history')
+    await screen.findByText('No workouts yet. Start your first one.')
+    expect(screen.getByRole('link', { name: 'Retake placement test' })).toHaveAttribute('href', '/retest')
+    cleanup()
+
+    await playAndEnd(3, { 1: [9, 9] })
+    renderRoute('/history')
+    await screen.findByRole('heading', { level: 2, name: 'Workouts' })
+    expect(screen.getByRole('link', { name: 'Retake placement test' })).toHaveAttribute('href', '/retest')
   })
 })

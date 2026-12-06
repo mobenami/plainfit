@@ -2,6 +2,7 @@ import { redirect, type ActionFunctionArgs } from 'react-router'
 import { catalog } from '../data/catalog'
 import { getSavedProgram, saveOnboarding, type SavedProgram } from '../data/onboardingRepository'
 import { getHistory } from '../data/historyRepository'
+import { dismissRetestPrompt, getRetestDue } from '../data/retestRepository'
 import { getHomeStatus, startSession } from '../data/workoutRepository'
 import { formatWorkoutDate, newVariantSlugs, streak, type Streak } from '../domain/history'
 import { assignProgram } from '../domain/placement'
@@ -24,6 +25,8 @@ export interface HomeData {
   nextExercises: { slug: string; name: string; isNew: boolean }[]
   /** History spec AC8: the most recently ended workout, or null (AC10). */
   lastWorkout: { id: string; title: string; lines: string[] } | null
+  /** Retest spec AC1: show the retest prompt (never while a workout is in progress). */
+  retestDue: boolean
 }
 
 /** "Workout A: Push, legs and hips · Dec 1": the link text for an ended workout. */
@@ -46,6 +49,7 @@ export async function homeLoader(): Promise<HomeData | Response> {
   const now = new Date()
   const status = await getHomeStatus(now)
   const history = await getHistory()
+  const retestDue = !status.inProgress && (await getRetestDue(now))
   // The notes describe the next workout's targets; a workout in progress keeps its own.
   let note: HomeData['note'] = null
   if (!status.inProgress) {
@@ -88,15 +92,30 @@ export async function homeLoader(): Promise<HomeData | Response> {
           lines: formatSummaryLines(last.session.plan, last.sets, catalog),
         }
       : null,
+    retestDue,
   }
 }
 
 export interface HomeActionData {
-  error: 'start-failed'
+  /** `dismiss-failed`: "Not now" on the retest prompt wasn't saved (retest spec AC18). */
+  error: 'start-failed' | 'dismiss-failed'
 }
 
+export const DISMISS_RETEST_INTENT = 'dismiss-retest'
+
 /** "Start workout": starts the next workout and opens the player (spec AC2, AC21a). */
-export async function homeAction(): Promise<HomeActionData | Response> {
+export async function homeAction({ request }: ActionFunctionArgs): Promise<HomeActionData | Response | null> {
+  const form = await request.formData()
+  if (form.get('intent') === DISMISS_RETEST_INTENT) {
+    try {
+      await dismissRetestPrompt(new Date())
+    } catch {
+      // Nothing changed; the prompt stays with the error and "Not now" to retry.
+      return { error: 'dismiss-failed' }
+    }
+    // Home reloads and the prompt is gone (retest spec AC1).
+    return null
+  }
   try {
     await startSession(new Date())
   } catch {
@@ -125,7 +144,8 @@ export async function resultLoader(): Promise<ResultData | Response> {
 }
 
 export interface PlankActionData {
-  error: 'save-failed'
+  /** `blocked`: a retest refused while a workout is in progress (retest spec AC6). */
+  error: 'save-failed' | 'blocked'
 }
 
 export async function plankAction({

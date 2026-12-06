@@ -12,10 +12,16 @@ import { exerciseBySlug } from '../data/catalog'
 import { useStopwatch } from '../hooks/useStopwatch'
 import { useWakeLock } from '../hooks/useWakeLock'
 import styles from './Onboarding.module.css'
+import type { PlacementStepProps } from './placement/types'
 
 const FORM_ID = 'placement-form'
 
-export function PlankScreen() {
+interface PlankScreenProps extends PlacementStepProps {
+  /** "See my program" (onboarding) or "See my results" (retest). */
+  submitLabel?: string
+}
+
+export function PlankScreen({ basePath = '/onboarding', submitLabel = 'See my program' }: PlankScreenProps) {
   const { draft } = useOnboardingDraft()
   const stopwatch = useStopwatch()
   const [seconds, setSeconds] = useState(0)
@@ -27,11 +33,12 @@ export function PlankScreen() {
   const cue = exerciseBySlug('plank').cues
 
   if (draft.pushUps === undefined || draft.squats === undefined) {
-    return <Navigate to="/onboarding" replace />
+    return <Navigate to={basePath} replace />
   }
 
   const saving = navigation.state !== 'idle' && navigation.formAction !== undefined
   const failed = actionData?.error === 'save-failed' && !saving && !errorDismissed
+  const blocked = actionData?.error === 'blocked' && !saving && !errorDismissed
 
   const stop = () => setSeconds(stopwatch.stop())
   const restart = () => {
@@ -49,7 +56,7 @@ export function PlankScreen() {
           Restart
         </Button>
         <Button type="submit" form={FORM_ID} busy={saving}>
-          {failed ? 'Try again' : 'See my program'}
+          {failed ? 'Try again' : submitLabel}
         </Button>
       </>
     )
@@ -59,7 +66,7 @@ export function PlankScreen() {
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title="Plank hold" backTo="/onboarding/squats" />
+      <ScreenHeader title="Plank hold" backTo={`${basePath}/squats`} />
       <p className={styles.text}>
         Hold a forearm plank as long as you can with good form. Tap Stop when your hips drop or you
         need to rest.
@@ -82,6 +89,11 @@ export function PlankScreen() {
       {failed && (
         <p role="alert" className={styles.alert}>
           Couldn&apos;t save your results on this device. Try again.
+        </p>
+      )}
+      {blocked && (
+        <p role="alert" className={styles.alert}>
+          Finish or end your workout first. Then you can retake the test.
         </p>
       )}
     </Screen>
