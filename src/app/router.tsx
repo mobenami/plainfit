@@ -1,14 +1,26 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
+import { HistoryScreen } from '../screens/HistoryScreen'
+import { HistoryWorkoutScreen } from '../screens/HistoryWorkoutScreen'
 import { HomeScreen } from '../screens/HomeScreen'
 import { OnboardingIntroScreen } from '../screens/OnboardingIntroScreen'
 import { PlacementResultScreen } from '../screens/PlacementResultScreen'
 import { PlankScreen } from '../screens/PlankScreen'
 import { PushUpsScreen } from '../screens/PushUpsScreen'
+import { RetestIntroScreen } from '../screens/RetestIntroScreen'
+import { RetestResultScreen } from '../screens/RetestResultScreen'
 import { SquatsScreen } from '../screens/SquatsScreen'
 import { WorkoutScreen } from '../screens/WorkoutScreen'
 import { WorkoutSummaryScreen } from '../screens/WorkoutSummaryScreen'
+import { historyLoader, historyWorkoutLoader } from './historyRoute'
 import { homeAction, homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
 import { OnboardingLayout } from './OnboardingLayout'
+import {
+  retestAction,
+  retestLoader,
+  retestPlankShouldRevalidate,
+  retestResultLoader,
+  retestStepLoader,
+} from './retestRoute'
 import { RouteError } from './RouteError'
 import { summaryLoader, workoutAction, workoutLoader } from './workoutRoute'
 
@@ -22,6 +34,28 @@ export const routes: RouteObject[] = [
       { path: '/', loader: homeLoader, action: homeAction, element: <HomeScreen /> },
       { path: '/workout', loader: workoutLoader, action: workoutAction, element: <WorkoutScreen /> },
       { path: '/workout/summary', loader: summaryLoader, element: <WorkoutSummaryScreen /> },
+      { path: '/history', loader: historyLoader, element: <HistoryScreen /> },
+      { path: '/history/:id', loader: historyWorkoutLoader, element: <HistoryWorkoutScreen /> },
+      { path: '/retest/result', loader: retestResultLoader, element: <RetestResultScreen /> },
+      {
+        // The retest reuses onboarding's steps and in-memory draft (retest spec AC4).
+        id: 'retest',
+        path: '/retest',
+        loader: retestLoader,
+        element: <OnboardingLayout />,
+        children: [
+          { index: true, element: <RetestIntroScreen /> },
+          { path: 'push-ups', loader: retestStepLoader, element: <PushUpsScreen basePath="/retest" /> },
+          { path: 'squats', loader: retestStepLoader, element: <SquatsScreen basePath="/retest" /> },
+          {
+            path: 'plank',
+            loader: retestStepLoader,
+            action: retestAction,
+            shouldRevalidate: retestPlankShouldRevalidate,
+            element: <PlankScreen basePath="/retest" submitLabel="See my results" />,
+          },
+        ],
+      },
       { path: '/onboarding/result', loader: resultLoader, element: <PlacementResultScreen /> },
       {
         path: '/onboarding',

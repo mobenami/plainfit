@@ -1,0 +1,55 @@
+.muted {
+  color: var(--color-text-muted);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.heading {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-target-min);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.link:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}
+
+/* Retest spec AC2: always shown, a full tap target. */
+.retestLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target-min);
+  border: var(--border-width) solid var(--color-surface);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.retestLink:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}

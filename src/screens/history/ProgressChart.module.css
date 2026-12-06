@@ -1,0 +1,76 @@
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.chart {
+  position: relative;
+  height: var(--chart-height);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+/* Inset so labels above and below the outer points stay inside the box. */
+.plot {
+  position: absolute;
+  inset: var(--space-8) var(--space-4);
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line polyline {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: var(--chart-stroke-width);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.point {
+  position: absolute;
+  width: var(--chart-point-size);
+  height: var(--chart-point-size);
+  border-radius: 50%;
+  background: var(--color-accent);
+  transform: translate(-50%, -50%);
+}
+
+.label {
+  position: absolute;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  transform: translate(var(--label-dx), var(--label-dy));
+}
+
+.above {
+  --label-dy: calc(-100% - var(--space-2));
+}
+
+.below {
+  --label-dy: var(--space-2);
+}
+
+.alignStart {
+  --label-dx: 0;
+}
+
+.alignMid {
+  --label-dx: -50%;
+}
+
+.alignEnd {
+  --label-dx: -100%;
+}

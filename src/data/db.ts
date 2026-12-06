@@ -4,12 +4,24 @@ import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
 // Local rows have no user id: a guest has no user. Milestone 5 attaches
 // user_id when it uploads them. Timestamps are ISO strings.
 
+/** What a retest changed (retest spec AC13). Absent on the onboarding test. */
+export interface RetestRecord {
+  /** The placement results before this retest ("was" on the result screen). */
+  previous: { pushUpsMax: number; squats60s: number; plankSec: number }
+  fromProgramSlug: string
+  toProgramSlug: string
+  /** Chains that went up, in the new program's slot order. */
+  raised: { chain: string; fromLevel: number; toLevel: number }[]
+}
+
 export interface PlacementResultRow {
   id: string
   pushUpsMax: number
   squats60s: number
   plankSec: number
   takenAt: string
+  /** Set on a retest only. Not indexed, so adding it needed no new Dexie version. */
+  retest?: RetestRecord
 }
 
 /** One row: the program currently assigned on this device. */
@@ -18,6 +30,8 @@ export interface UserProgramRow {
   programSlug: string
   startedAt: string
   nextDayCode: string
+  /** The last "Not now" on the retest prompt (retest spec AC1). Not indexed. */
+  retestDismissedAt?: string
 }
 
 export interface UserChainLevelRow {

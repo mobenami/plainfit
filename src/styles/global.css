@@ -23,3 +23,15 @@ button {
   font: inherit;
   min-height: var(--tap-target-min);
 }
+
+/* Hidden on screen, still read by screen readers (chart data tables).
+   The 1px box and inset(50%) are the standard hiding technique, not a design
+   size, so they don't come from tokens. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

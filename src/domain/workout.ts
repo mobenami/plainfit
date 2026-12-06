@@ -1,7 +1,7 @@
 // The workout player's pure state: which step comes next, given the session's
 // plan and the sets logged so far, plus the text formats the player uses.
 
-import type { Measure } from '../data/catalog/types'
+import type { Catalog, Measure } from '../data/catalog/types'
 
 export type Rating = 'easy' | 'good' | 'hard'
 
@@ -102,6 +102,22 @@ export function summaryLines(plan: SessionPlanEntry[], sets: LoggedSet[]): Summa
     }
   }
   return lines
+}
+
+/**
+ * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Shared by the
+ * summary, home's last workout and the history detail (history spec AC8, AC14).
+ */
+export function formatSummaryLines(
+  plan: SessionPlanEntry[],
+  sets: LoggedSet[],
+  catalog: Catalog,
+): string[] {
+  return summaryLines(plan, sets).map((line) => {
+    const exercise = catalog.exercises.find((e) => e.slug === line.exerciseSlug)
+    if (!exercise) throw new Error(`No exercise with slug ${line.exerciseSlug}`)
+    return `${exercise.name}: ${line.results.join(', ')} ${formatUnit(exercise.measure, exercise.perSide)}`
+  })
 }
 
 /** Day A and Day B alternate. */

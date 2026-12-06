@@ -3,6 +3,7 @@ import type { ResultData } from '../app/loaders'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { ProgramDays } from './placement/ProgramDays'
 import styles from './PlacementResultScreen.module.css'
 
 export function PlacementResultScreen() {
@@ -25,21 +26,7 @@ export function PlacementResultScreen() {
         <li>Squats in 60 s: {placementResult.squats60s}</li>
         <li>Plank: {placementResult.plankSec} s</li>
       </ul>
-      <p className={styles.rotation}>
-        You alternate the two workouts: A, B, A one week, then B, A, B the next.
-      </p>
-      {days.map((day) => (
-        <section key={day.dayCode} className={styles.card} aria-labelledby={`day-${day.dayCode}`}>
-          <h3 id={`day-${day.dayCode}`} className={styles.dayName}>
-            {day.label}
-          </h3>
-          <ol className={styles.exercises}>
-            {day.exercises.map((exercise) => (
-              <li key={exercise.slug}>{exercise.name}</li>
-            ))}
-          </ol>
-        </section>
-      ))}
+      <ProgramDays days={days} />
     </Screen>
   )
 }

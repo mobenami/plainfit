@@ -31,3 +31,69 @@
 .form {
   display: contents;
 }
+
+.heading {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.exercises {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+
+/* The "New" tag on a changed variant (design brief: Level-up). */
+.tag {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-surface);
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target-min);
+  color: var(--color-accent);
+}
+
+.link:focus-visible,
+.historyLink:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}
+
+/* Navigation, away from the primary action (design brief: thumb zone). */
+.historyLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target-min);
+  border: var(--border-width) solid var(--color-surface);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* Inside the prompt card (surface background), so the border uses a contrasting token. */
+.retestLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target-min);
+  border: var(--border-width) solid var(--color-text-muted);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.retestLink:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: var(--border-width);
+}

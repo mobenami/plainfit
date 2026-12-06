@@ -25,20 +25,3 @@
   list-style: none;
   font-size: var(--font-size-lg);
 }
-
-.dayName {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-}
-
-.exercises {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-left: var(--space-6);
-}
-
-.rotation {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-md);
-}

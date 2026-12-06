@@ -43,4 +43,9 @@
 
   /* Layout */
   --content-max-width: 32rem;
+
+  /* Progress charts (history) */
+  --chart-height: 10rem;
+  --chart-stroke-width: 2px; /* rendered width; the line uses non-scaling-stroke */
+  --chart-point-size: 0.625rem;
 }

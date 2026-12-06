@@ -19,11 +19,11 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 ## Data
 - **Catalog & programs:** `fitness_seed.sql` (tables `exercises`, `programs`, `program_days`, `program_slots`, `placement_rules`). Read-only for clients.
 - **User data (to add, all with RLS `user_id = auth.uid()`):**
-  - `user_programs`: user_id, program_slug, started_at, next_day_code
+  - `user_programs`: user_id, program_slug, started_at, next_day_code, retest_dismissed_at (last "Not now" on the 5-week retest prompt; null if none)
   - `user_chain_levels`: user_id, chain, level, updated_at
   - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
   - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
-  - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at
+  - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at, retest (null for the onboarding test; for a retest: previous results, from and to program, raised chains with old and new level). The retest result screen reads it, so sync must carry it.
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
 
 ## User flow
