@@ -1,10 +1,12 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate, useRouteLoaderData } from 'react-router'
+import type { OnboardingData } from '../app/loaders'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import styles from './OnboardingIntroScreen.module.css'
 
 export function OnboardingIntroScreen() {
   const navigate = useNavigate()
+  const data = useRouteLoaderData<OnboardingData>('onboarding')
   return (
     <Screen
       actions={
@@ -17,6 +19,11 @@ export function OnboardingIntroScreen() {
         Three quick tests set your program and where you start: push-ups, squats in 60 seconds and
         a plank hold.
       </p>
+      {data && !data.signedIn && (
+        <Link to="/account" className={styles.link}>
+          Already have an account? Sign in
+        </Link>
+      )}
     </Screen>
   )
 }

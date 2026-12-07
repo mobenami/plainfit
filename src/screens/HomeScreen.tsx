@@ -106,6 +106,9 @@ export function HomeScreen() {
       <Link to="/history" className={styles.historyLink}>
         History
       </Link>
+      <Link to="/account" className={styles.historyLink}>
+        Account
+      </Link>
       {actionData?.error === 'start-failed' && (
         <p role="alert" className={styles.alert}>
           Couldn&apos;t start the workout on this device. Try again.

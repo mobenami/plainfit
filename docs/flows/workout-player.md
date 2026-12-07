@@ -3,8 +3,8 @@
 The user starts their next workout from home and plays it one set at a time: target, reps or a countdown, a rating per exercise and a rest countdown between sets. Each set is saved on the device as it is logged, so a reload resumes. When the workout ends, progression changes chain levels where the rules say so, the next day flips (A ↔ B) and a summary shows what was logged and each level change. Rules: `SPEC.md` ("Progression logic") as decided in `specs/features/20261203-1242-workout-player.md` (AC30–AC40). See [architecture](../architecture.md).
 
 ## Who
-- Guests with a saved program (signed-in users arrive in milestone 5). Data stays on this device.
-- Works fully offline after the first visit: nothing in the flow touches the network.
+- Guests and signed-in users with a saved program. For a signed-in user each logged set, rating, switch and end syncs to the account (see [account and sync](account-and-sync.md)); sign-in is blocked while a workout is in progress.
+- Works fully offline after the first visit: nothing in the flow waits for the network.
 
 ## User-visible steps
 1. **Home** (`/`). Shows the program, "Next workout: <label>" and the primary "Start workout". At most one note under it, deload first: "Deload week: one set fewer per exercise." (weeks 5, 10, 15… counted from the program's `startedAt`) or "Welcome back. Today's targets are a bit lighter." (last workout with logged sets ended 7+ calendar days ago). With a workout in progress, home shows "Workout in progress" and "Resume workout" instead, and no note. Both buttons unlock audio for the tone (iOS). If starting fails: "Couldn't start the workout on this device. Try again." (`role="alert"`), and "Start workout" stays. Home's streak, exercise list, last workout and history link are in [home and history](home-and-history.md).
@@ -55,7 +55,8 @@ Computed when a session starts (targets and set counts) and when it ends (level 
   - `workoutSessions` (`id, status, endedAt`): `programSlug`, `dayCode`, `status` (`active` | `ended`), `startedAt`, `endedAt`, `plan` (per slot: `position`, `chain`, `exerciseSlug`, `baseSets`, `sets`, `target`; fixed at start except a too-hard switch), `skipped` (positions), `levelChanges` (too-hard switches, then end-of-session `up`, `down` and `extra-set` changes, in slot order).
   - `sets` (`id, sessionId, createdAt`): `sessionId`, `slotPosition`, `exerciseSlug`, `setNumber`, `target`, `result`, `rating` (null until rated), `createdAt`.
   - `settings` (`key`): `{ key: 'sound', value }`.
-- `status` is indexed instead of a null `completedAt`, because IndexedDB can't index null; M5 maps `endedAt` to `completed_at`. `SPEC.md` lists `plan`, `skipped` and `level_changes` on `workout_sessions` so sync carries what progression reads.
+- `status` is indexed instead of a null `completedAt`, because IndexedDB can't index null; the server's `workout_sessions` has the same `status` and `ended_at`. Sync carries `plan`, `skipped` and `level_changes`, so another device computes the same targets.
+- If a sync brings a second workout in progress (one per device), the one started earlier is ended with `endSession`, as "End workout" would (see [account and sync](account-and-sync.md)).
 - Every multi-row write is one `rw` transaction. The writes are idempotent: `logSet` ignores a set that already exists and refuses one that isn't the current step, `switchToEasier` and `skipExercise` ignore a repeat, `endSession` does nothing on an ended session. An ended session can have no sets when it was kept only for a too-hard switch. Ending with sets also updates `userChainLevels` and flips `userPrograms.nextDayCode`.
 
 ## Known limitations
@@ -63,4 +64,4 @@ Computed when a session starts (targets and set counts) and when it ends (level 
 - No editing, deleting or undoing a logged set; no choosing, skipping or reordering days or exercises.
 - A retest can't start or save while a workout is in progress (see [placement retest](placement-retest.md)).
 - The sound switch lives only on the rest screen. iOS plays the tone only after a start or resume tap unlocks audio, and has no vibration.
-- Data is on this device only; iOS may evict IndexedDB, and onboarding then runs again (sync in milestone 5). Calendar-day rules (break, deload) use the device's time zone.
+- A guest's data is on this device only; iOS may evict IndexedDB, and onboarding then runs again. Calendar-day rules (break, deload) use the device's time zone.

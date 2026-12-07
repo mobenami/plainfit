@@ -1,0 +1,200 @@
+-- User tables (auth spec AC18, AC24, AC25): each user reaches only their own
+-- rows, anonymous clients reach none, the later change wins, and
+-- delete_my_account removes exactly the caller's data.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(69);
+
+-- Two users and a row of each kind for user B.
+insert into auth.users (id, email, aud, role) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'a@example.test', 'authenticated', 'authenticated'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'b@example.test', 'authenticated', 'authenticated');
+
+insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
+values ('b0000000-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002', 3, 15, 25, now(), now());
+insert into user_programs (user_id, program_slug, started_at, next_day_code, modified_at)
+values ('bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', now(), 'A', now());
+insert into user_chain_levels (user_id, chain, level, level_updated_at, modified_at)
+values ('bbbbbbbb-0000-0000-0000-000000000002', 'push', 3, now(), now());
+insert into workout_sessions (id, user_id, program_slug, day_code, status, started_at, plan, skipped, level_changes, modified_at)
+values ('b0000000-0000-0000-0000-000000000002', 'bbbbbbbb-0000-0000-0000-000000000002',
+        'beginner_3x', 'A', 'active', now(), '[]', '[]', '[]', now());
+insert into sets (id, user_id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+values ('b0000000-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-000000000002',
+        'b0000000-0000-0000-0000-000000000002', 1, 'knee-push-up', 1, 8, 8, now(), now());
+
+select ok(
+  (select bool_and(relrowsecurity) from pg_class
+   where relnamespace = 'public'::regnamespace
+     and relname in ('placement_results','user_programs','user_chain_levels','workout_sessions','sets')),
+  'RLS enabled on all user tables');
+
+-- Act as user A.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}';
+
+-- A writes and reads their own rows (user_id defaults to auth.uid()).
+select lives_ok($$ insert into placement_results (id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
+                   values ('a0000000-0000-0000-0000-000000000001', 10, 35, 60, now(), now()) $$,
+  'A inserts own placement_results');
+select lives_ok($$ insert into user_programs (program_slug, started_at, next_day_code, modified_at)
+                   values ('beginner_3x', now(), 'A', now()) $$,
+  'A inserts own user_programs');
+select lives_ok($$ insert into user_chain_levels (chain, level, level_updated_at, modified_at)
+                   values ('push', 4, now(), now()) $$,
+  'A inserts own user_chain_levels');
+select lives_ok($$ insert into workout_sessions (id, program_slug, day_code, status, started_at, plan, skipped, level_changes, modified_at)
+                   values ('a0000000-0000-0000-0000-000000000002', 'beginner_3x', 'A', 'active', now(), '[]', '[]', '[]', now()) $$,
+  'A inserts own workout_sessions');
+select lives_ok($$ insert into sets (id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                   values ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', 1, 'push-up', 1, 8, 8, now(), now()) $$,
+  'A inserts own sets');
+
+select is((select count(*)::int from placement_results), 1, 'A reads only own placement_results');
+select is((select count(*)::int from user_programs),     1, 'A reads only own user_programs');
+select is((select count(*)::int from user_chain_levels), 1, 'A reads only own user_chain_levels');
+select is((select count(*)::int from workout_sessions),  1, 'A reads only own workout_sessions');
+select is((select count(*)::int from sets),              1, 'A reads only own sets');
+
+select isnt_empty($$ update placement_results set plank_sec = 61, modified_at = now() + interval '1 s' returning id $$,
+  'A updates own placement_results');
+select isnt_empty($$ update user_programs set next_day_code = 'B', modified_at = now() + interval '1 s' returning user_id $$,
+  'A updates own user_programs');
+select isnt_empty($$ update user_chain_levels set level = 5, modified_at = now() + interval '1 s' returning chain $$,
+  'A updates own user_chain_levels');
+select isnt_empty($$ update workout_sessions set status = 'ended', modified_at = now() + interval '1 s' returning id $$,
+  'A updates own workout_sessions');
+select isnt_empty($$ update sets set rating = 'good', modified_at = now() + interval '1 s' returning id $$,
+  'A updates own sets');
+
+-- A can't read, change or delete B's rows.
+select is_empty($$ select id from placement_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$, 'A cannot read B placement_results');
+select is_empty($$ select user_id from user_programs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$, 'A cannot read B user_programs');
+select is_empty($$ select chain from user_chain_levels where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$, 'A cannot read B user_chain_levels');
+select is_empty($$ select id from workout_sessions where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$, 'A cannot read B workout_sessions');
+select is_empty($$ select id from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$, 'A cannot read B sets');
+
+select is_empty($$ update placement_results set plank_sec = 0, modified_at = now() + interval '1 h'
+                   where id = 'b0000000-0000-0000-0000-000000000001' returning id $$, 'A cannot update B placement_results');
+select is_empty($$ update user_programs set next_day_code = 'B', modified_at = now() + interval '1 h'
+                   where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$, 'A cannot update B user_programs');
+select is_empty($$ update user_chain_levels set level = 1, modified_at = now() + interval '1 h'
+                   where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning chain $$, 'A cannot update B user_chain_levels');
+select is_empty($$ update workout_sessions set status = 'ended', modified_at = now() + interval '1 h'
+                   where id = 'b0000000-0000-0000-0000-000000000002' returning id $$, 'A cannot update B workout_sessions');
+select is_empty($$ update sets set result = 0, modified_at = now() + interval '1 h'
+                   where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, 'A cannot update B sets');
+
+-- Deletes are refused by the missing DELETE grant, not by RLS (there is no delete policy).
+select throws_ok($$ delete from placement_results where id = 'b0000000-0000-0000-0000-000000000001' returning id $$, '42501', null, 'A cannot delete B placement_results');
+select throws_ok($$ delete from user_programs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$, '42501', null, 'A cannot delete B user_programs');
+select throws_ok($$ delete from user_chain_levels where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning chain $$, '42501', null, 'A cannot delete B user_chain_levels');
+select throws_ok($$ delete from workout_sessions where id = 'b0000000-0000-0000-0000-000000000002' returning id $$, '42501', null, 'A cannot delete B workout_sessions');
+select throws_ok($$ delete from sets where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, '42501', null, 'A cannot delete B sets');
+
+-- No hard deletes, even of own rows (no DELETE grant): clients soft-delete with `deleted`.
+select throws_ok($$ delete from sets returning id $$, '42501', null, 'A cannot hard-delete own sets');
+select throws_ok($$ delete from user_programs returning user_id $$, '42501', null, 'A cannot hard-delete own user_programs');
+
+-- A can't write rows owned by B.
+select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'A cannot insert placement_results for B');
+select throws_ok($$ insert into user_programs (user_id, program_slug, started_at, next_day_code, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', now(), 'A', now()) $$,
+  '42501', null, 'A cannot insert user_programs for B');
+select throws_ok($$ insert into user_chain_levels (user_id, chain, level, level_updated_at, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'squat', 1, now(), now()) $$,
+  '42501', null, 'A cannot insert user_chain_levels for B');
+select throws_ok($$ insert into workout_sessions (id, user_id, program_slug, day_code, status, started_at, plan, skipped, level_changes, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', 'A', 'active', now(), '[]', '[]', '[]', now()) $$,
+  '42501', null, 'A cannot insert workout_sessions for B');
+select throws_ok($$ insert into sets (id, user_id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000002', 1, 'x', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'A cannot insert sets for B');
+
+-- The later change wins (skip_stale_update).
+select is((select level from user_chain_levels where chain = 'push'), 5, 'level is 5 before stale writes');
+update user_chain_levels set level = 9, modified_at = modified_at - interval '1 min' where chain = 'push';
+select is((select level from user_chain_levels where chain = 'push'), 5, 'an older change is ignored');
+update user_chain_levels set level = 9, modified_at = modified_at where chain = 'push';
+select is((select level from user_chain_levels where chain = 'push'), 5, 'an equal-time change is ignored');
+update user_chain_levels set level = 6, modified_at = modified_at + interval '1 min' where chain = 'push';
+select is((select level from user_chain_levels where chain = 'push'), 6, 'a later change applies');
+update user_chain_levels set user_id = 'bbbbbbbb-0000-0000-0000-000000000002',
+  modified_at = modified_at + interval '2 min' where chain = 'push';
+select is((select user_id::text from user_chain_levels where chain = 'push'),
+  'aaaaaaaa-0000-0000-0000-000000000001', 'the owner of a row never changes');
+
+-- An upsert with an older change keeps the stored row, without an error.
+select lives_ok($$ insert into user_chain_levels (chain, level, level_updated_at, modified_at)
+                   values ('push', 2, now(), now() - interval '1 day')
+                   on conflict (user_id, chain) do update set level = excluded.level, modified_at = excluded.modified_at $$,
+  'stale upsert does not fail');
+select is((select level from user_chain_levels where chain = 'push'), 6, 'stale upsert keeps the newer row');
+
+-- A tombstone needs only the key.
+select lives_ok($$ insert into sets (id, modified_at, deleted) values (gen_random_uuid(), now(), true) $$,
+  'a tombstone needs no data columns');
+select throws_ok($$ insert into sets (id, modified_at) values (gen_random_uuid(), now()) $$,
+  '23514', null, 'a live row needs its data columns');
+
+-- A set can't point at another user's workout (owner-scoped key; FK checks bypass RLS).
+select throws_ok($$ insert into sets (id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                    values (gen_random_uuid(), 'b0000000-0000-0000-0000-000000000002', 1, 'x', 1, 1, 1, now(), now()) $$,
+  '23503', null, 'A cannot attach a set to B''s workout');
+
+-- server_updated_at is the server's time, whatever the client sends.
+select ok((select server_updated_at = now() from user_chain_levels where chain = 'push'),
+  'server_updated_at is set by the server');
+
+-- Anonymous clients get nothing.
+reset role;
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select throws_ok($$ select * from placement_results $$, '42501', null, 'anon cannot read placement_results');
+select throws_ok($$ select * from user_programs $$,     '42501', null, 'anon cannot read user_programs');
+select throws_ok($$ select * from user_chain_levels $$, '42501', null, 'anon cannot read user_chain_levels');
+select throws_ok($$ select * from workout_sessions $$,  '42501', null, 'anon cannot read workout_sessions');
+select throws_ok($$ select * from sets $$,              '42501', null, 'anon cannot read sets');
+select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert placement_results');
+select throws_ok($$ insert into user_programs (user_id, program_slug, started_at, next_day_code, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', now(), 'A', now()) $$,
+  '42501', null, 'anon cannot insert user_programs');
+select throws_ok($$ insert into user_chain_levels (user_id, chain, level, level_updated_at, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'squat', 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert user_chain_levels');
+select throws_ok($$ insert into workout_sessions (id, user_id, program_slug, day_code, status, started_at, plan, skipped, level_changes, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'beginner_3x', 'A', 'active', now(), '[]', '[]', '[]', now()) $$,
+  '42501', null, 'anon cannot insert workout_sessions');
+select throws_ok($$ insert into sets (id, user_id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000002', 1, 'x', 1, 1, 1, now(), now()) $$,
+  '42501', null, 'anon cannot insert sets');
+select throws_ok($$ update placement_results set plank_sec = 0 $$, '42501', null, 'anon cannot update placement_results');
+select throws_ok($$ update user_programs set next_day_code = 'B' $$, '42501', null, 'anon cannot update user_programs');
+select throws_ok($$ update user_chain_levels set level = 1 $$, '42501', null, 'anon cannot update user_chain_levels');
+select throws_ok($$ update workout_sessions set status = 'ended' $$, '42501', null, 'anon cannot update workout_sessions');
+select throws_ok($$ update sets set result = 0 $$, '42501', null, 'anon cannot update sets');
+select throws_ok($$ select public.delete_my_account() $$, '42501', null, 'anon cannot delete an account');
+
+-- delete_my_account removes the caller and all their rows, nobody else's.
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}';
+select lives_ok($$ select public.delete_my_account() $$, 'A deletes their account');
+reset role;
+select is((select count(*)::int from auth.users where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 0, 'A is gone');
+select is(
+  (select count(*)::int from placement_results where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
+  + (select count(*)::int from user_chain_levels where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
+  + (select count(*)::int from workout_sessions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  0, 'all of A''s rows are gone');
+select is(
+  (select count(*)::int from placement_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
+  + (select count(*)::int from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
+  2, 'B''s rows are untouched');
+
+select * from finish();
+rollback;

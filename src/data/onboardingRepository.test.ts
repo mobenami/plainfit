@@ -21,6 +21,15 @@ const beginner = { pushUpsMax: 3, squats60s: 25, plankSec: 40 }
 const intermediate = { pushUpsMax: 10, squats60s: 30, plankSec: 60 }
 
 describe('onboardingRepository', () => {
+  it("after a sync merge, returns the current program's newest test, not a newer one for another program (auth plan)", async () => {
+    const database = freshDb()
+    await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now }, database)
+    await database.placementResults.add({
+      id: crypto.randomUUID(), ...intermediate, takenAt: new Date('2026-12-04T09:00:00.000Z').toISOString(),
+    })
+    expect((await getSavedProgram(database))?.placementResult).toEqual(beginner)
+  })
+
   it('returns null on a fresh install', async () => {
     expect(await getSavedProgram(freshDb())).toBeNull()
   })

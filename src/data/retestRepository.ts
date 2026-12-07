@@ -4,7 +4,7 @@
 import { catalog } from './catalog'
 import type { Program } from './catalog/types'
 import { db as defaultDb, type PlacementResultRow, type PlainFitDb, type RetestRecord } from './db'
-import type { PlacementResults } from '../domain/placement'
+import { currentPlacement, type PlacementResults } from '../domain/placement'
 import { applyRetest, retestDue } from '../domain/retest'
 
 /** A workout is in progress, so the retest wasn't saved (retest spec AC6). */
@@ -38,7 +38,8 @@ export async function saveRetest(
       }
       const program = await database.userPrograms.toCollection().first()
       if (!program) throw new Error('No program to retest')
-      const latest = await database.placementResults.orderBy('takenAt').last()
+      // "was" is the current program's newest test (auth plan: placement after a merge).
+      const latest = currentPlacement(await database.placementResults.toArray(), program.programSlug, catalog)
       if (!latest) throw new Error('Saved program has no placement result')
       const levels = await database.userChainLevels.toArray()
 

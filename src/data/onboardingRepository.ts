@@ -1,7 +1,7 @@
 import type { Program } from './catalog/types'
 import { catalog } from './catalog'
-import { db as defaultDb, type PlainFitDb, type PlacementResultRow } from './db'
-import type { Assignment, ChainLevel, PlacementResults } from '../domain/placement'
+import { db as defaultDb, type PlainFitDb } from './db'
+import { currentPlacement, type Assignment, type ChainLevel, type PlacementResults } from '../domain/placement'
 
 export interface SavedProgram {
   program: Program
@@ -56,9 +56,12 @@ export async function getSavedProgram(
     async () => {
       const userProgram = await database.userPrograms.toCollection().first()
       if (!userProgram) return null
-      const latest: PlacementResultRow | undefined = await database.placementResults
-        .orderBy('takenAt')
-        .last()
+      // After a sync merge the newest test may be another device's, for another program.
+      const latest = currentPlacement(
+        await database.placementResults.toArray(),
+        userProgram.programSlug,
+        catalog,
+      )
       if (!latest) throw new Error('Saved program has no placement result')
       const program = catalog.programs.find((p) => p.slug === userProgram.programSlug)
       if (!program) throw new Error(`Saved program ${userProgram.programSlug} is not in the catalog`)

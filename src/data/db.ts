@@ -1,8 +1,9 @@
-import { Dexie, type EntityTable } from 'dexie'
+import { Dexie, type EntityTable, type Table } from 'dexie'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
+import { OUTBOX, SYNCED_TABLES, syncTracking, type OutboxEntry, type SyncedTable } from './syncTracking'
 
-// Local rows have no user id: a guest has no user. Milestone 5 attaches
-// user_id when it uploads them. Timestamps are ISO strings.
+// Local rows have no user id: a guest has no user. Sync (src/sync) adds the
+// signed-in user's id on upload. Timestamps are ISO strings.
 
 /** What a retest changed (retest spec AC13). Absent on the onboarding test. */
 export interface RetestRecord {
@@ -74,6 +75,22 @@ export interface SettingRow {
   value: boolean
 }
 
+/** Where sync stands on this device (auth plan). One row, key 'state'. */
+export interface SyncStateRow {
+  key: 'state'
+  /** The account this device's data belongs to; null for a guest. */
+  userId: string | null
+  /** Per table, the last pulled (server time, key); raw server strings. */
+  cursors: Partial<Record<SyncedTable, SyncCursor>>
+}
+
+export interface SyncCursor {
+  at: string
+  key: string
+}
+
+export type { OutboxEntry, SyncedTable }
+
 export const DB_NAME = 'plainfit'
 
 export class PlainFitDb extends Dexie {
@@ -83,9 +100,17 @@ export class PlainFitDb extends Dexie {
   workoutSessions!: EntityTable<WorkoutSessionRow, 'id'>
   sets!: EntityTable<SetRow, 'id'>
   settings!: EntityTable<SettingRow, 'key'>
+  syncOutbox!: Table<OutboxEntry, [SyncedTable, string]>
+  syncState!: EntityTable<SyncStateRow, 'key'>
 
-  constructor(name: string = DB_NAME) {
+  /**
+   * `tracked: false` opens the same database without the outbox middleware,
+   * for sync's own writes (applying pulled rows, clearing on sign-out), which
+   * must not be pushed back.
+   */
+  constructor(name: string = DB_NAME, options: { tracked?: boolean } = {}) {
     super(name)
+    if (options.tracked !== false) this.use(syncTracking)
     // Never edit an existing version: add db.version(n + 1) with an upgrade function.
     this.version(1).stores({
       placementResults: 'id, takenAt',
@@ -103,7 +128,28 @@ export class PlainFitDb extends Dexie {
       .upgrade(() => {
         // Nothing to migrate: version 2 only adds empty tables.
       })
+    // Milestone 5: sync. Every existing row is queued in the outbox, so a
+    // guest's history uploads on first sign-in. Roll back with a later version
+    // that sets both stores to null; earlier data is untouched.
+    this.version(3)
+      .stores({
+        [OUTBOX]: '[table+key], modifiedAt',
+        syncState: 'key',
+      })
+      .upgrade(async (tx) => {
+        const modifiedAt = new Date().toISOString()
+        for (const table of SYNCED_TABLES) {
+          const keys = await tx.table(table).toCollection().primaryKeys()
+          await tx
+            .table(OUTBOX)
+            .bulkPut(keys.map((key): OutboxEntry => ({ table, key: String(key), modifiedAt, rev: crypto.randomUUID() })))
+        }
+      })
   }
 }
 
+/** The app's database. Writes to synced tables are queued for sync. */
 export const db = new PlainFitDb()
+
+/** The same database for sync's own writes, which are not queued. Used by src/data and as the sync engine's default. */
+export const untrackedDb = new PlainFitDb(DB_NAME, { tracked: false })

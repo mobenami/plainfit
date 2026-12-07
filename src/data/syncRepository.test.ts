@@ -1,0 +1,220 @@
+import { Dexie } from 'dexie'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PlainFitDb, type SetRow, type UserChainLevelRow } from './db'
+import {
+  applyRemote,
+  clearAccountData,
+  countPendingChanges,
+  getActiveSessions,
+  getPendingChanges,
+  getSyncState,
+  markPushed,
+  PROGRAM_KEY,
+  type SyncRecord,
+} from './syncRepository'
+
+const opened: Dexie[] = []
+
+afterEach(async () => {
+  for (const d of opened.splice(0)) {
+    d.close()
+    await Dexie.delete(d.name)
+  }
+})
+
+/** The app's tracked connection and sync's untracked one, on one database. */
+function pair() {
+  const name = `test-${crypto.randomUUID()}`
+  const tracked = new PlainFitDb(name)
+  const untracked = new PlainFitDb(name, { tracked: false })
+  opened.push(tracked, untracked)
+  return { tracked, untracked }
+}
+
+const USER = 'user-a'
+const level = (chain: string, value: number): UserChainLevelRow => ({ chain, level: value, updatedAt: '2026-12-01T08:00:00.000Z' })
+const levelRecord = (chain: string, value: number | null, modifiedAt: string): SyncRecord => ({
+  table: 'userChainLevels',
+  key: chain,
+  modifiedAt,
+  row: value === null ? null : level(chain, value),
+})
+const programRecord = (nextDayCode: string, modifiedAt: string): SyncRecord => ({
+  table: 'userPrograms',
+  key: PROGRAM_KEY,
+  modifiedAt,
+  row: { programSlug: 'beginner_3x', startedAt: '2026-12-01T08:00:00.000Z', nextDayCode },
+})
+const link = (untracked: PlainFitDb, records: SyncRecord[], extra: Partial<Parameters<typeof applyRemote>[0]> = {}) =>
+  applyRemote({ expectUserId: null, userId: USER, records, cursors: {}, ...extra }, untracked)
+
+describe('getPendingChanges and markPushed', () => {
+  it('pairs each outbox entry with the current row, or null for a delete', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userChainLevels.put(level('push', 3))
+    await tracked.userChainLevels.put(level('squat', 2))
+    await tracked.userChainLevels.delete('squat')
+    const { records } = await getPendingChanges(untracked)
+    expect(records.map((r) => [r.key, r.row])).toEqual([
+      ['push', level('push', 3)],
+      ['squat', null],
+    ])
+  })
+
+  it('collapses the program into one record without its local id, and never sends a removed program', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userPrograms.add({ id: 'old', programSlug: 'beginner_3x', startedAt: 's', nextDayCode: 'A' })
+    await tracked.userPrograms.clear()
+    await tracked.userPrograms.add({ id: 'new', programSlug: 'beginner_3x', startedAt: 's', nextDayCode: 'B' })
+    let { records } = await getPendingChanges(untracked)
+    expect(records).toEqual([
+      expect.objectContaining({ table: 'userPrograms', key: PROGRAM_KEY, row: { programSlug: 'beginner_3x', startedAt: 's', nextDayCode: 'B' } }),
+    ])
+    await tracked.userPrograms.clear()
+    ;({ records } = await getPendingChanges(untracked))
+    expect(records).toEqual([])
+  })
+
+  it('markPushed keeps a change made in the same millisecond as the one it pushed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+    const { tracked, untracked } = pair()
+    await tracked.userChainLevels.put(level('push', 3))
+    const { entries } = await getPendingChanges(untracked)
+    await tracked.userChainLevels.put(level('push', 4)) // same Date.now()
+    await markPushed(entries, untracked)
+    expect(await countPendingChanges(untracked)).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('markPushed keeps an entry that changed again during the push', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userChainLevels.put(level('push', 3))
+    await tracked.userChainLevels.put(level('squat', 2))
+    const { entries } = await getPendingChanges(untracked)
+    await new Promise((r) => setTimeout(r, 2))
+    await tracked.userChainLevels.put(level('squat', 3))
+    await markPushed(entries, untracked)
+    expect((await untracked.syncOutbox.toArray()).map((e) => e.key)).toEqual(['squat'])
+    expect(await countPendingChanges(untracked)).toBe(1)
+  })
+})
+
+describe('applyRemote (AC13, AC15, AC18, AC25)', () => {
+  it('inserts new rows, sets the user and the cursors, and survives a reopen', async () => {
+    const { tracked, untracked } = pair()
+    const result = await link(untracked, [levelRecord('push', 3, '2026-12-01T08:00:00.000Z')], {
+      cursors: { userChainLevels: { at: '2026-12-01T08:00:00.123456+00:00', key: 'push' } },
+    })
+    expect(result).toEqual({ written: true, changed: true })
+    tracked.close()
+    await tracked.open()
+    expect(await tracked.userChainLevels.get('push')).toEqual(level('push', 3))
+    expect(await getSyncState(untracked)).toEqual({
+      key: 'state',
+      userId: USER,
+      cursors: { userChainLevels: { at: '2026-12-01T08:00:00.123456+00:00', key: 'push' } },
+    })
+    // Applying isn't a local change: nothing to push.
+    expect(await countPendingChanges(untracked)).toBe(0)
+  })
+
+  it.each([
+    ['remote later than the pending change: applied, entry dropped', '2026-12-03T11:00:00.000Z', 2, 0],
+    ['remote equal to the pending change: applied (tie goes to the remote)', '2026-12-03T10:00:00.000Z', 2, 0],
+    ['pending change later: skipped, entry kept', '2026-12-03T09:00:00.000Z', 4, 1],
+  ])('%s', async (_name, remoteAt, expectedLevel, expectedPending) => {
+    const { untracked } = pair()
+    await link(untracked, [])
+    await untracked.userChainLevels.put(level('push', 4))
+    await untracked.syncOutbox.put({ table: 'userChainLevels', key: 'push', modifiedAt: '2026-12-03T10:00:00.000Z', rev: 'r1' })
+    await applyRemote({ expectUserId: USER, userId: USER, records: [levelRecord('push', 2, remoteAt)], cursors: {} }, untracked)
+    expect((await untracked.userChainLevels.get('push'))?.level).toBe(expectedLevel)
+    expect(await countPendingChanges(untracked)).toBe(expectedPending)
+  })
+
+  it('a tombstone deletes, and applying the same records twice changes nothing more', async () => {
+    const { untracked } = pair()
+    const set: SetRow = {
+      id: 's1', sessionId: 'w1', slotPosition: 1, exerciseSlug: 'knee-push-up', setNumber: 1,
+      target: 8, result: 8, rating: null, createdAt: '2026-12-01T09:00:00.000Z',
+    }
+    await link(untracked, [{ table: 'sets', key: 's1', modifiedAt: '2026-12-01T09:00:00.000Z', row: set }])
+    const records: SyncRecord[] = [{ table: 'sets', key: 's1', modifiedAt: '2026-12-01T10:00:00.000Z', row: null }]
+    await applyRemote({ expectUserId: USER, userId: USER, records, cursors: {} }, untracked)
+    await applyRemote({ expectUserId: USER, userId: USER, records, cursors: {} }, untracked)
+    expect(await untracked.sets.count()).toBe(0)
+  })
+
+  it('applies a pulled program onto the single local row, keeping its id, or adds one', async () => {
+    const { untracked } = pair()
+    await link(untracked, [programRecord('A', '2026-12-01T08:00:00.000Z')])
+    const [added] = await untracked.userPrograms.toArray()
+    expect(added).toMatchObject({ nextDayCode: 'A' })
+    await applyRemote({ expectUserId: USER, userId: USER, records: [programRecord('B', '2026-12-02T08:00:00.000Z')], cursors: {} }, untracked)
+    const rows = await untracked.userPrograms.toArray()
+    expect(rows).toEqual([{ ...added, nextDayCode: 'B' }])
+  })
+
+  it('keeps a later local program change over a pulled one', async () => {
+    const { tracked, untracked } = pair()
+    await link(untracked, [programRecord('A', '2026-12-01T08:00:00.000Z')])
+    const [row] = await tracked.userPrograms.toArray()
+    await tracked.userPrograms.put({ ...row!, nextDayCode: 'B' }) // now, after Dec 1
+    await applyRemote({ expectUserId: USER, userId: USER, records: [programRecord('A', '2026-12-02T08:00:00.000Z')], cursors: {} }, untracked)
+    expect((await untracked.userPrograms.toArray())[0]?.nextDayCode).toBe('B')
+  })
+
+  it('dropLocalProgram replaces the program and levels and their pending changes, keeping workouts (AC15)', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userPrograms.add({ id: 'guest', programSlug: 'intermediate_3x', startedAt: 's', nextDayCode: 'B' })
+    await tracked.userChainLevels.bulkPut([level('push', 4), level('shoulder', 1)])
+    await tracked.placementResults.add({ id: 'p-guest', pushUpsMax: 10, squats60s: 35, plankSec: 60, takenAt: 't' })
+    await link(untracked, [programRecord('A', '2026-12-01T08:00:00.000Z'), levelRecord('push', 3, '2026-12-01T08:00:00.000Z')], {
+      dropLocalProgram: true,
+    })
+    expect(await untracked.userPrograms.toArray()).toEqual([expect.objectContaining({ programSlug: 'beginner_3x', nextDayCode: 'A' })])
+    expect(await untracked.userChainLevels.toArray()).toEqual([level('push', 3)])
+    const pending = await untracked.syncOutbox.toArray()
+    expect(pending.map((e) => e.table)).toEqual(['placementResults'])
+  })
+
+  it('writes nothing once the device no longer belongs to the user (sign-out during a pull)', async () => {
+    const { untracked } = pair()
+    await link(untracked, [])
+    await clearAccountData(untracked)
+    const result = await applyRemote(
+      { expectUserId: USER, userId: USER, records: [levelRecord('push', 3, '2026-12-01T08:00:00.000Z')], cursors: {} },
+      untracked,
+    )
+    expect(result).toEqual({ written: false, changed: false })
+    expect(await untracked.userChainLevels.count()).toBe(0)
+    expect((await getSyncState(untracked)).userId).toBeNull()
+  })
+})
+
+describe('clearAccountData and getActiveSessions', () => {
+  it('clears every synced table, the outbox and the sync state, keeping the sound setting (AC22)', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.settings.put({ key: 'sound', value: false })
+    await tracked.userChainLevels.put(level('push', 3))
+    await tracked.placementResults.add({ id: 'p', pushUpsMax: 1, squats60s: 1, plankSec: 1, takenAt: 't' })
+    await link(untracked, [])
+    await clearAccountData(untracked)
+    expect(await untracked.userChainLevels.count()).toBe(0)
+    expect(await untracked.placementResults.count()).toBe(0)
+    expect(await countPendingChanges(untracked)).toBe(0)
+    expect((await getSyncState(untracked)).userId).toBeNull()
+    expect(await untracked.settings.get('sound')).toEqual({ key: 'sound', value: false })
+  })
+
+  it('lists workouts in progress', async () => {
+    const { untracked } = pair()
+    const base = { programSlug: 'beginner_3x', dayCode: 'A', endedAt: null, plan: [], skipped: [], levelChanges: [] }
+    await untracked.workoutSessions.bulkAdd([
+      { ...base, id: 'a', status: 'active', startedAt: '2026-12-03T09:00:00.000Z' },
+      { ...base, id: 'b', status: 'ended', startedAt: '2026-12-02T09:00:00.000Z', endedAt: '2026-12-02T10:00:00.000Z' },
+    ])
+    expect(await getActiveSessions(untracked)).toEqual([{ id: 'a', startedAt: '2026-12-03T09:00:00.000Z' }])
+  })
+})

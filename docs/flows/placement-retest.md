@@ -3,7 +3,7 @@
 From week 5 of a program, home prompts the user to retake the placement test; `/history` links to it any time. The retest reuses onboarding's three steps. Its results can move the program up and raise chain levels, but never lower either, and only slots whose level changed restart their targets. A result screen compares the new results with the previous ones and lists what changed. Rules: `specs/features/20261203-1627-placement-retest.md` (milestone 4, part 2). See [architecture](../architecture.md).
 
 ## Who
-- Guests with a saved program (signed-in users arrive in milestone 5). Data stays on this device.
+- Guests and signed-in users with a saved program. A signed-in user's retest and "Not now" sync to the account (see [account and sync](account-and-sync.md)).
 - Works fully offline after the first visit: everything is local.
 
 ## User-visible steps
@@ -43,7 +43,7 @@ Routing rules:
 - Screens: `src/screens/RetestIntroScreen.tsx`, `RetestResultScreen.tsx`; `PushUpsScreen.tsx`, `SquatsScreen.tsx`, `PlankScreen.tsx` take `basePath` (default `/onboarding`; `src/screens/placement/types.ts`) and `PlankScreen` also `submitLabel` and the `blocked` alert; `src/screens/placement/ProgramDays.tsx` (rotation line and day regions, shared with `PlacementResultScreen.tsx`); `HomeScreen.tsx` (the prompt, "Not now" via `useFetcher`), `HistoryScreen.tsx` (the link).
 - Domain: `src/domain/retest.ts` (`applyRetest`: the program, the chain levels to write and the raised chains; `retestDue`: the 5-week mark rule), reusing `programLevelFor`, `placementLevel` and `assignProgram` from `placement.ts` and `programWeek` from `progression.ts`.
 - Data: `src/data/retestRepository.ts` (`saveRetest`, throwing `RetestBlockedError` with a workout in progress; `getLatestRetest`; `dismissRetestPrompt`; `getRetestDue`); `src/data/workoutRepository.ts` (`placementValueFor` finds the placement behind each chain's level).
-- Tests: `src/domain/retest.test.ts` (table tests for AC1's prompt dates and the level rules), `src/data/retestRepository.test.ts`, the AC11 target cases in `workoutRepository.test.ts`, `RetestIntroScreen.test.tsx`, `RetestResultScreen.test.tsx`, the prompt cases in `HomeScreen.test.tsx`, the link in `HistoryScreen.test.tsx`, and `router.test.tsx` (full flow, Back links, redirects, save failure, the two-tab blocked save, load errors). No E2E yet.
+- Tests: `src/domain/retest.test.ts` (table tests for AC1's prompt dates and the level rules), `src/data/retestRepository.test.ts`, the AC11 target cases in `workoutRepository.test.ts`, `RetestIntroScreen.test.tsx`, `RetestResultScreen.test.tsx`, the prompt cases in `HomeScreen.test.tsx`, the link in `HistoryScreen.test.tsx`, and `router.test.tsx` (full flow, Back links, redirects, save failure, the two-tab blocked save, load errors). E2E: `e2e/placement-retest.spec.ts` (the prompt from week 5 with the deload note, "Not now" until week 10 across reloads, retests before and in week 5, no prompt mid-workout, a failed "Not now"; the history link; the intro and steps with Back keeping values; reload and direct-open redirects; a failed save and "Try again"; the in-progress and other-tab blocks; lower results keeping the program; a raised push chain with untouched targets kept and raised ones fresh; a program change in week 5 restarting Workout A and the deload/prompt weeks; offline; redirects without a program; onboarding closed after a retest). A chain kept above its new starting level and the load error are covered below E2E only.
 
 ## Data
 - No new table, no Dexie version, no migration: two optional, unindexed fields on existing rows (old rows lack them, which reads as "none"):
@@ -51,11 +51,11 @@ Routing rules:
   - `userPrograms.retestDismissedAt`: the last "Not now". A program change rewrites the row without it.
 - `saveRetest` is one `rw` transaction over `workoutSessions` (the in-progress check), `placementResults`, `userPrograms` and `userChainLevels`. It adds the placement row (`takenAt = now`), updates the program on a change (`startedAt = now`, `nextDayCode = 'A'`), and writes `updatedAt = now` only on the chains it set.
 - The prompt is due by comparing program weeks of the later of the latest retest's `takenAt` and `retestDismissedAt` with the latest mark.
-- The latest retest is the newest placement row with a `retest` field; `getSavedProgram` still returns the newest placement row, so `/onboarding/result` shows the retest's numbers after a retest.
-- `SPEC.md` lists `placement_results.retest` and `user_programs.retest_dismissed_at` so M5 sync carries them.
+- The latest retest is the newest placement row with a `retest` field. The "was" values and `getSavedProgram`'s result come from `currentPlacement`: the newest test that put the user on the current program (an onboarding test assigned to it, or a retest whose `toProgramSlug` is it), else the newest overall. With one device's data that is the newest row, so `/onboarding/result` shows the retest's numbers after a retest; after a sync merge another device's newer test for another program is skipped.
+- Sync carries both fields (`placement_results.retest`, `user_programs.retest_dismissed_at`).
 
 ## Known limitations
 - `/onboarding/result` stays reachable with a program and shows the latest placement results (the retest's) under "Your program".
 - A reopened result screen lists the days at the current levels, so a later level change in a workout shows there; "What changed" always comes from the stored outcome.
 - A retest in progress is not saved across reloads. The prompt's weeks use the device's time zone.
-- Data is on this device only; iOS may evict IndexedDB (sync in milestone 5).
+- A guest's data is on this device only; iOS may evict IndexedDB.

@@ -61,6 +61,12 @@ describe('routing without a saved program', () => {
     },
   )
 
+  it('opens /account without a program (auth spec AC3)', async () => {
+    const { router } = renderRoute('/account')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument()
+    expect(path(router)).toBe('/account')
+  })
+
   it('shows the push-ups step at 0 on a direct open (spec AC8)', async () => {
     const { router } = renderRoute('/onboarding/push-ups')
     expect(await screen.findByRole('spinbutton', { name: 'Push-ups done' })).toHaveValue(0)
@@ -78,6 +84,13 @@ describe('routing with a saved program', () => {
       expect(path(router)).toBe('/')
     },
   )
+
+  it('opens /account with a program (auth spec AC1)', async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })
+    const { router } = renderRoute('/account')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument()
+    expect(path(router)).toBe('/account')
+  })
 
   it('shows the saved result again on /onboarding/result (spec AC29)', async () => {
     await seedProgram({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })

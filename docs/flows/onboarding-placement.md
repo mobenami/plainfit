@@ -3,11 +3,11 @@
 A new user takes a three-part timed placement test (max push-ups, squats in 60 seconds, plank hold). The app assigns a program and a starting level per chain, saves them on the device, and from then on opens the home screen. Rules: `SPEC.md` ("User flow" step 2) and the seed header. See [architecture](../architecture.md).
 
 ## Who
-- Guests only (signed-in users arrive in milestone 5). Data stays on this device.
+- Anyone without a saved program: a guest, or a signed-in user whose account has no data yet. For a signed-in user the saved results sync to the account (see [account and sync](account-and-sync.md)).
 - Works offline after the first visit: the catalog is bundled in the JS and nothing in the flow touches the network.
 
 ## User-visible steps
-1. **First run.** With no saved program, `/` redirects to `/onboarding`. The intro shows "PlainFit", "Bodyweight workouts at home.", a line explaining the three tests, and "Start placement test". There is no health check (removed 2026-12-03).
+1. **First run.** With no saved program, `/` redirects to `/onboarding`. The intro shows "PlainFit", "Bodyweight workouts at home.", a line explaining the three tests, and "Start placement test". For a guest, a link "Already have an account? Sign in" opens `/account`, so a returning user on a new device can skip the test (see [account and sync](account-and-sync.md)); a signed-in user doesn't see it. There is no health check (removed 2026-12-03).
 2. **Push-ups** (`/onboarding/push-ups`). Instruction, the Push-up cue from the catalog, and a stepper "Push-ups done" starting at 0 (whole numbers 0–999; typed values are clamped). "Next" goes to squats; "Back" returns to the intro.
 3. **Squats** (`/onboarding/squats`). Instruction, the Bodyweight Squat cue and "Start timer". The countdown "Time left" runs from "60 s" with a "Stop" button and keeps the screen awake. At 0 s: one short tone, a vibration where supported, and "Time's up". "Stop" ends it early with no tone. Then a "Squats done" stepper appears with "Restart timer" and "Next". "Back" returns to push-ups with the value kept.
 4. **Plank** (`/onboarding/plank`). Instruction, the Plank cue and "Start". The stopwatch "Time held" counts up from "0 s" and keeps the screen awake. "Stop" shows a "Seconds held" stepper prefilled with the whole seconds elapsed (47.8 s → 47), plus "Restart" and "See my program". "Back" returns to squats with values kept.
@@ -24,7 +24,7 @@ Routing rules:
 Timers measure elapsed time from timestamps, so a hidden tab or a locked phone loses no time; a countdown that passed 0 s meanwhile shows "Time's up" on return.
 
 ## Files
-- Routes and loaders: `src/app/router.tsx` (route tree, `errorElement`, empty-frame `hydrateFallbackElement`), `src/app/loaders.ts` (`homeLoader`, `requireNoProgramLoader`, `resultLoader`, `plankAction`), `src/app/parsePlacementForm.ts` (form → results; each field a whole number 0–999), `src/app/OnboardingLayout.tsx` + `src/app/useOnboardingDraft.ts` (in-memory draft via outlet context), `src/app/RouteError.tsx`.
+- Routes and loaders: `src/app/router.tsx` (route tree, `errorElement`, empty-frame `hydrateFallbackElement`), `src/app/loaders.ts` (`homeLoader`, `requireNoProgramLoader`, which returns `{ signedIn }` for the intro's sign-in link on route id `onboarding`, `resultLoader`, `plankAction`), `src/app/parsePlacementForm.ts` (form → results; each field a whole number 0–999), `src/app/OnboardingLayout.tsx` + `src/app/useOnboardingDraft.ts` (in-memory draft via outlet context), `src/app/RouteError.tsx`.
 - Screens: `src/screens/OnboardingIntroScreen.tsx`, `PushUpsScreen.tsx`, `SquatsScreen.tsx`, `PlankScreen.tsx` (the steps take `basePath`, default `/onboarding`, and `PlankScreen` a `submitLabel`, default "See my program", so the retest reuses them), `PlacementResultScreen.tsx` (day lists via `src/screens/placement/ProgramDays.tsx`), `HomeScreen.tsx`; shared step styles in `Onboarding.module.css`.
 - Components: `src/components/Screen.tsx`, `ScreenHeader.tsx`, `Button.tsx`, `Stepper.tsx`, `Timer.tsx`.
 - Hooks and platform: `src/hooks/useCountdown.ts`, `useStopwatch.ts`, `useWakeLock.ts`; `src/platform/feedback.ts` (`unlockAudio`, `playTone`, `vibrate`).
@@ -39,7 +39,8 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
   - `placementResults` (`id, takenAt`): `pushUpsMax`, `squats60s`, `plankSec`, `takenAt`; a retest's row also has an unindexed `retest` (see [placement retest](placement-retest.md)).
   - `userPrograms` (`id`): one row, `programSlug`, `startedAt`, `nextDayCode` (`"A"`), and later an optional `retestDismissedAt`.
   - `userChainLevels` (`chain`): `level`, `updatedAt`, one row per chain of the assigned program.
-- `saveOnboarding` writes all three in one `rw` transaction and clears `userPrograms` and `userChainLevels` first, so no chain from an earlier program survives. `getSavedProgram` reads the program with the latest placement result, or null.
+- `saveOnboarding` writes all three in one `rw` transaction and clears `userPrograms` and `userChainLevels` first, so no chain from an earlier program survives. `getSavedProgram` reads the program with its current placement result (`currentPlacement`: the newest test that put the user on this program, which with one device's data is simply the newest), or null.
+- Dexie version 3 adds the sync outbox; every write here is recorded for sync (see [account and sync](account-and-sync.md)).
 
 ## Known limitations
 - A test in progress is not saved across reloads.
@@ -47,4 +48,4 @@ Timers measure elapsed time from timestamps, so a hidden tab or a locked phone l
 - `/onboarding/result` stays reachable with a program; after a retest it shows the retest's results.
 - The squat count can't be entered without running the countdown; tapping "Stop" right after "Start timer" is the workaround.
 - The tone always plays during onboarding; the "Sound" switch exists only in the workout player. iOS plays audio only after the "Start timer" tap unlocks it, and has no vibration.
-- Data is on this device only; iOS may evict IndexedDB, and onboarding then runs again.
+- For a guest, data is on this device only; iOS may evict IndexedDB, and onboarding then runs again. A signed-in user signs in again from the intro's link instead.

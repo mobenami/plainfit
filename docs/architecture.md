@@ -10,31 +10,38 @@ CLAUDE.md, SPEC.md        conventions, product spec
 index.html                app entry (meta, theme color; icon links injected at build)
 public/                   favicon.svg (source for all PWA icons), _headers (Cloudflare)
 src/
-  main.tsx                mounts <App/>, loads tokens.css and global.css
-  app/                    App.tsx (RouterProvider), router.tsx (every route), loaders.ts
-                          (home and onboarding loaders and actions), workoutRoute.ts
+  main.tsx                runs prepareSync() and startSync(), mounts <App/>, loads tokens.css
+                          and global.css
+  app/                    App.tsx (RouterProvider + sync events), router.tsx (every route),
+                          loaders.ts (home and onboarding loaders and actions), workoutRoute.ts
                           (player and summary), historyRoute.ts (history list and detail),
-                          retestRoute.ts (placement retest), OnboardingLayout, RouteError
+                          retestRoute.ts (placement retest), accountRoute.ts (sign-in, account),
+                          OnboardingLayout, RouteError
   screens/                one screen per route + its CSS Module; workout/ holds the player's
                           steps, summary/ the level-change card, history/ the progress chart,
-                          placement/ the shared ProgramDays and step props
+                          placement/ the shared ProgramDays and step props, account/ the
+                          sign-in form, code step, signed-in view and dialogs
   components/             shared UI: Screen, ScreenHeader, Button, Stepper, Timer,
                           ConfirmDialog, RatingGroup, Switch, WorkoutLines
-  hooks/                  useCountdown, useStopwatch, useWakeLock
+  hooks/                  useCountdown, useStopwatch, useWakeLock, useSyncStatus, useSyncEvents
   platform/               browser-API wrappers: feedback.ts (tone, vibration)
   domain/                 pure product logic: placement.ts, program.ts, progression.ts, workout.ts,
-                          history.ts, retest.ts
-  data/                   db.ts (Dexie), onboardingRepository.ts, workoutRepository.ts,
-                          historyRepository.ts (read-only), retestRepository.ts,
-                          settingsRepository.ts,
+                          history.ts, retest.ts, sync.ts
+  data/                   db.ts (Dexie; tracked db and untrackedDb), syncTracking.ts (outbox
+                          middleware), syncRepository.ts, onboardingRepository.ts,
+                          workoutRepository.ts, historyRepository.ts (read-only),
+                          retestRepository.ts, settingsRepository.ts,
                           catalog/ (JSON from the seed)
-  sync/                   Supabase client, auth, sync                 (planned, M5)
+  sync/                   client.ts (lazy supabase-js), auth.ts, authErrors.ts, remote.ts,
+                          supabaseRemote.ts, rowMapping.ts, syncEngine.ts, startSync.ts,
+                          syncStatus.ts
   styles/                 tokens.css, global.css
-  test/                   Vitest setup (fake-indexeddb), renderRoute helpers
+  test/                   Vitest setup (fake-indexeddb), renderRoute helpers, fakeServer (sync)
 e2e/                      Playwright tests (run against the production build)
 supabase/
-  config.jsonc            local Supabase config
-  migrations/             schema changes (catalog so far)
+  config.jsonc            local Supabase config (local-only; email templates, Google provider)
+  migrations/             schema changes (catalog, user data, delete_my_account, table grants)
+  templates/              auth email templates (link and 6-digit code)
   seed.sql                catalog data
   tests/                  pgTAP tests (run with `npm run test:db`)
 specs/features/           specs, plans and test reports from /product, /dev, /qa
@@ -44,14 +51,14 @@ docs/                     this documentation
 ```
 
 ## Stack
-Node.js 22.18+; React 19, Vite 8, React Router 8 (data router), TypeScript 7 strict; vite-plugin-pwa (Workbox `generateSW`); CSS Modules with design tokens; Dexie for IndexedDB (M2); Supabase for Postgres, Auth and RLS (M5); oxlint; Vitest + Testing Library, Playwright, pgTAP. Hosted on Cloudflare Workers (static assets, no Worker code). Config comes from `import.meta.env.VITE_*` (`.env.example`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+Node.js 22.18+; React 19, Vite 8, React Router 8 (data router), TypeScript 7 strict; vite-plugin-pwa (Workbox `generateSW`); CSS Modules with design tokens; Dexie for IndexedDB (M2); Supabase for Postgres, Auth and RLS (M5); oxlint; Vitest + Testing Library, Playwright, pgTAP. Hosted on Cloudflare Workers (static assets, no Worker code). Config comes from `import.meta.env.VITE_*` (`.env.example`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`; both are needed for sign-in, and without them the app still works for guests). `@supabase/supabase-js` is loaded with a dynamic `import()` only when a session exists or the user acts on `/account`, so guests never download it.
 
 ## Users and access
 Two kinds of user, no roles beyond that:
 
 | | Guest | Signed-in user |
 |---|---|---|
-| Account | none | Supabase Auth: Google or email magic link (M5) |
+| Account | none | Supabase Auth (PKCE): Google, or email with one message holding a link and a 6-digit code (M5) |
 | Data | IndexedDB only, on this device | IndexedDB as a cache + Supabase as the source of truth |
 | Every feature | yes | yes, plus sync across devices |
 
@@ -74,10 +81,12 @@ Chains: `push` (7 levels), `shoulder` (2), `squat` (5), `hinge` (3), `calves` (2
 
 Two data rules the progression logic relies on, both checked by `supabase/tests/catalog.test.sql`: every exercise in a chain has the same `measure`, so a slot's range stays valid after a level change; and a chain appears at most once per program day.
 
-RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`; no client can write. `supabase/tests/catalog.test.sql` verifies this.
+RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`, and `*_table_grants.sql` grants those roles `select` only; no client can write, and a write attempt fails with a permission error. `supabase/tests/catalog.test.sql` and `table_grants.test.sql` verify this.
 
-### User data (partly built)
-Same shape in Dexie and Supabase (M5). In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
+Table privileges for the API roles are granted explicitly on every table rather than relying on Supabase's default grants on `public`: hosted projects created without automatic table exposure have none, and every request would fail with "permission denied" despite the RLS policies. RLS decides which rows; grants decide which operations. Local Supabase matches hosted: `supabase/config.jsonc` sets `auto_expose_new_tables: false`, so a migration that forgets its grants fails locally too. `table_grants.test.sql` lists every table in `public` and expects no views or sequences, so adding any new object there fails the test until its grants are added to a migration and checked.
+
+### User data (built)
+Same shape in Dexie and Supabase. In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
 
 Built (M2): Dexie database `plainfit`, version 1, in `src/data/db.ts`, with `placementResults`, `userPrograms` (a single row) and `userChainLevels` (keyed by `chain`). Local rows have no `user_id`; M5 attaches it on upload. Timestamps are ISO strings. `src/data/onboardingRepository.ts` writes all three in one transaction.
 
@@ -87,33 +96,36 @@ Built (M4, part 1): no schema change. `src/data/historyRepository.ts` reads ende
 
 Built (M4, part 2): no Dexie version. Two optional, unindexed fields: `placementResults.retest` (on a retest's row: previous results, from and to program, raised chains) and `userPrograms.retestDismissedAt` (the last "Not now" on the retest prompt). `src/data/retestRepository.ts` saves a retest in one transaction; see [placement retest](flows/placement-retest.md).
 
+Built (M5): Supabase migration `*_user_data.sql` creates the five tables below, and `*_delete_my_account.sql` adds `delete_my_account()`. Every table also has `modified_at` (client time of the change; the later change wins per row, enforced by the `skip_stale_update` trigger), `server_updated_at` (set by the server; the pull cursor) and `deleted` (tombstone). Policies: `select`, `insert`, `update` for `authenticated` only, no `delete` (clients soft-delete; account deletion cascades from `auth.users`). `supabase/tests/user_data.test.sql` proves the cross-user and `anon` rules. Dexie version 3 adds `syncOutbox` (one entry per locally changed record, written by a DBCore middleware in `src/data/syncTracking.ts`) and `syncState` (the account the device belongs to and the pull cursors); its upgrade queues every existing row. Sync's own writes use `untrackedDb`, a second connection without the middleware. Locally `userPrograms` keeps one row with its own id; on the server `user_programs` is keyed by `user_id`. See [account and sync](flows/account-and-sync.md).
+
 | Table | Purpose | Key columns |
 |---|---|---|
-| `placement_results` | One placement test (onboarding or retest) | `user_id`, `push_ups_max`, `squats_60s`, `plank_sec`, `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level) |
-| `user_programs` | The user's assigned program | `user_id`, `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
-| `user_chain_levels` | Current level per chain | `user_id`, `chain`, `level`, `updated_at` |
+| `placement_results` | One placement test (onboarding or retest) | `id`, `user_id`, `push_ups_max`, `squats_60s`, `plank_sec`, `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level) |
+| `user_programs` | The user's assigned program, one per user | `user_id` (PK), `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
+| `user_chain_levels` | Current level per chain | `user_id` + `chain` (PK), `level`, `level_updated_at` (local `updatedAt`, read by progression) |
 | `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
 | `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
 
-Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync (M5) must carry them.
+Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
 
-## Local-first data flow (built for guests; sync planned)
+## Local-first data flow (built)
 ```
-screens / hooks ──> src/data repositories ──> Dexie (IndexedDB)
+screens / hooks ──> src/data repositories ──> Dexie (IndexedDB) ── tracked writes ──> syncOutbox
                                                   ▲
-                                    src/sync ─────┘──> Supabase (M5)
-src/domain (pure) <── called by repositories and screens with plain data
+                    src/sync (untrackedDb via src/data/syncRepository) ──> Supabase
+src/domain (pure) <── called by repositories, sync and screens with plain data
 ```
-- Screens never import Dexie or Supabase. Repositories are the only door to local data. Today route loaders and actions (`src/app/loaders.ts`, `src/app/workoutRoute.ts`, `src/app/historyRoute.ts`, `src/app/retestRoute.ts`) call the repositories and domain functions, and screens read the results with `useLoaderData` / `useActionData`.
-- Guest: Dexie is the only store.
-- First sign-in: all local rows upload to Supabase (UUIDs avoid conflicts). After that, Supabase is the source of truth and IndexedDB a cache that can be evicted (iOS). Two-way sync details are decided in the M5 spec.
+- Screens never import Dexie or Supabase. Repositories are the only door to local data. Route loaders and actions (`src/app/loaders.ts`, `workoutRoute.ts`, `historyRoute.ts`, `retestRoute.ts`, `accountRoute.ts`) call the repositories, `src/sync` and domain functions, and screens read the results with `useLoaderData` / `useActionData`. The sync status reaches `/account` through `useSyncStatus` over `src/sync/syncStatus.ts`, which has no Supabase import.
+- Guest: Dexie is the only store. Writes are still recorded in the outbox, but nothing is pushed and no request is made without a session.
+- Signed in: the engine (`src/sync/syncEngine.ts`, triggered by `startSync.ts` on start, `online`, foreground and 2 s after a local write) pushes the outbox and pulls changes by server-time cursor. The first sign-in merges guest data (the account's program and levels win; all workouts and tests are kept). Supabase is the source of truth and IndexedDB a cache that can be evicted (iOS); signing in again restores it. Details: [account and sync](flows/account-and-sync.md).
 
-## Domain logic (built through M4)
+## Domain logic (built through M5)
 Pure TypeScript in `src/domain/`, with time passed in as a parameter.
 - Built (M2): `placement.ts` assigns the program from placement results (`programLevelFor`, `assignProgram`) and a starting level for every chain of that program (`placementLevel`, else the slot's `default_level`); `program.ts` resolves each day's exercises at the user's chain levels (`dayExercises`).
 - Built (M3; progression moved here from M4, decided 2026-12-03): `progression.ts` computes the initial target (65% of the placement result, rounded down and clamped), double progression per slot, level up and down, the extra set at the top level, lighter targets after 7+ days off (85%) and deload every 5th week, at session start (`planSession`) and end (`endOfSessionChanges`). `workout.ts` holds the player's state (`currentStep`) and text formats. Exact rules: `SPEC.md` and the [workout player](flows/workout-player.md) flow.
 - Built (M4, part 1): `history.ts` computes the weekly streak (program weeks from `startedAt`, the same as deload), the "New" tag on a changed variant, the progress series per chain (best set per workout) and the date format. Exact rules: the [home and history](flows/home-and-history.md) flow.
 - Built (M4, part 2): `retest.ts` applies a retest (the program moves only up; chain levels take the higher of current and new placement or starting level, never lower) and decides when the 5-week retest prompt is due. A slot's 65% basis comes from the placement test that set its chain's level. Exact rules: the [placement retest](flows/placement-retest.md) flow.
+- Built (M5): `sync.ts` decides conflicts (`localWins`: a local change wins only if strictly later) and which of two in-progress workouts end (`sessionsToEnd`). `placement.ts` adds `currentPlacement` and `firstPlacementFor`, so after a merge the "current" test and the "New" basis follow the current program. Exact rules: the [account and sync](flows/account-and-sync.md) flow.
 
 Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
 
@@ -124,17 +136,17 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 - `e2e/smoke.spec.ts` checks the manifest and that the app loads offline after the first visit.
 
 ## Client structure (built)
-- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `push-ups`, `squats` and `plank` (save action), `/onboarding/result`, `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`. A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md) and [placement retest](flows/placement-retest.md).
+- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `push-ups`, `squats` and `plank` (save action), `/onboarding/result`, `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`, and `/account` (sign-in or account view, with or without a program). A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md), [placement retest](flows/placement-retest.md) and [account and sync](flows/account-and-sync.md). `App.tsx` revalidates the open route after a pull changed local data and navigates to `/onboarding` when the account ended elsewhere.
 - The player derives its current step from saved data on every load, so resume needs no extra state; screens submit with `useFetcher` and the loader revalidates after each write.
-- Planned routes (named in each feature's spec): account (M5).
 - Shared UI in `src/components/` (documented in `design-brief.md`); timers in `src/hooks/` are timestamp-based so a hidden tab loses no time; `src/platform/feedback.ts` wraps Web Audio and vibration.
 - Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`.
 
 ## Deployment (built)
-Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` as static assets, configured in `wrangler.jsonc`. There is no Worker script. `main` is deployed to production with `wrangler deploy`; other branches get preview URLs from `wrangler preview`, which requires the (empty) `previews` block. `not_found_handling: single-page-application` serves `index.html` for unknown paths, so client routes work. `public/_headers` sets `no-cache` on `sw.js`, `registerSW.js` and the manifest, and immutable caching on `/assets/*`. A hosted Supabase project is not set up yet (M5).
+Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` as static assets, configured in `wrangler.jsonc`. There is no Worker script. `main` is deployed to production with `wrangler deploy`; other branches get preview URLs from `wrangler preview`, which requires the (empty) `previews` block. `not_found_handling: single-page-application` serves `index.html` for unknown paths, so client routes work. `public/_headers` sets `no-cache` on `sw.js`, `registerSW.js` and the manifest, and immutable caching on `/assets/*`. A hosted Supabase project is not set up yet: its URL and anon key (Cloudflare build variables), Google OAuth client, SMTP, email templates and redirect URLs are configured by hand, never pushed from the local `supabase/config.jsonc`.
 
 ## Known limitations
-- **Device-only storage.** iOS may evict IndexedDB; onboarding then runs again (sync arrives in M5).
+- **Guests have device-only storage.** iOS may evict IndexedDB; onboarding then runs again. A signed-in user gets everything back by signing in again.
+- **Sync is not live.** Another device's changes appear on start, foreground, reconnect or reload.
 
 ## Flow docs
 - [App load, install and offline](flows/app-load-and-offline.md)
@@ -142,3 +154,4 @@ Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` 
 - [Workout player: logging, rest and progression](flows/workout-player.md)
 - [Home and history: streak, last workout and progress charts](flows/home-and-history.md)
 - [Placement retest: the 5-week prompt and retaking the test](flows/placement-retest.md)
+- [Account and sync: sign-in, merge and sync across devices](flows/account-and-sync.md)

@@ -18,13 +18,13 @@ The user opens the app, it caches itself, and from then on it loads without a ne
 - `public/favicon.svg`: source image for every icon.
 - `public/_headers`: Cloudflare cache rules (no-cache on `sw.js`, `registerSW.js` and the manifest; immutable `/assets/*`).
 - `wrangler.jsonc`: serves `dist/` as Cloudflare Workers static assets; `not_found_handling: single-page-application` returns `index.html` for unknown paths, so a deep link works on the first (online) visit before the service worker is installed.
-- `src/main.tsx`, `src/app/App.tsx`, `src/app/router.tsx`.
+- `src/main.tsx` (before rendering, `prepareSync()` clears an account's data left without a stored session; if IndexedDB can't open, the app renders anyway and route loaders show the shared "Couldn't load your data on this device" state; then `startSync()` starts the sync triggers; see [account and sync](account-and-sync.md)), `src/app/App.tsx`, `src/app/router.tsx`.
 - Tests: `e2e/smoke.spec.ts` (the app loads with the "PlainFit" heading, manifest valid with a 512 icon, loads offline after the first visit).
 
 ## Data
 - Generated at build: `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `registerSW.js`, and icons `pwa-64x64.png`, `pwa-192x192.png`, `pwa-512x512.png`, `maskable-icon-512x512.png`, `apple-touch-icon-180x180.png`, `favicon.ico`.
 - Cache Storage: the Workbox precache, keyed by file revision.
-- The catalog JSON is part of the JS bundle, so it is precached with the app. User data in IndexedDB is described in the onboarding flow. No network calls besides loading the app.
+- The catalog JSON is part of the JS bundle, so it is precached with the app. User data in IndexedDB is described in the onboarding flow. For a guest, no network calls besides loading the app; supabase-js is a separate chunk loaded only for a signed-in user or a sign-in on `/account`, and the service worker precaches it so a signed-in user can open the app offline.
 
 ## Known limitations
 - `manifest.webmanifest` must not be matched by `workbox.globPatterns`. The plugin adds it to the precache itself, and a duplicate entry makes Workbox cache nothing, which silently breaks offline. The offline E2E test catches this.
