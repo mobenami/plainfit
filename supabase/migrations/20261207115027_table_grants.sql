@@ -9,11 +9,10 @@
 -- User tables: signed-in users select, insert and update (sync upserts); no delete
 -- (clients soft-delete, delete_my_account cascades). Anonymous clients get nothing.
 --
--- Rollback (restores Supabase's local defaults):
---   grant all on exercises, programs, program_days, program_slots, placement_rules,
+-- Rollback (returns to no grants, the earlier hosted state, in which sync fails):
+--   revoke all on exercises, programs, program_days, program_slots, placement_rules,
 --     placement_results, user_programs, user_chain_levels, workout_sessions, sets
---     to authenticated;
---   grant all on exercises, programs, program_days, program_slots, placement_rules to anon;
+--     from anon, authenticated;
 
 revoke all on exercises, programs, program_days, program_slots, placement_rules
   from anon, authenticated;

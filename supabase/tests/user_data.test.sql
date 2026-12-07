@@ -85,6 +85,7 @@ select is_empty($$ update workout_sessions set status = 'ended', modified_at = n
 select is_empty($$ update sets set result = 0, modified_at = now() + interval '1 h'
                    where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, 'A cannot update B sets');
 
+-- Deletes are refused by the missing DELETE grant, not by RLS (there is no delete policy).
 select throws_ok($$ delete from placement_results where id = 'b0000000-0000-0000-0000-000000000001' returning id $$, '42501', null, 'A cannot delete B placement_results');
 select throws_ok($$ delete from user_programs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$, '42501', null, 'A cannot delete B user_programs');
 select throws_ok($$ delete from user_chain_levels where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning chain $$, '42501', null, 'A cannot delete B user_chain_levels');
