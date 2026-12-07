@@ -85,15 +85,15 @@ select is_empty($$ update workout_sessions set status = 'ended', modified_at = n
 select is_empty($$ update sets set result = 0, modified_at = now() + interval '1 h'
                    where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, 'A cannot update B sets');
 
-select is_empty($$ delete from placement_results where id = 'b0000000-0000-0000-0000-000000000001' returning id $$, 'A cannot delete B placement_results');
-select is_empty($$ delete from user_programs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$, 'A cannot delete B user_programs');
-select is_empty($$ delete from user_chain_levels where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning chain $$, 'A cannot delete B user_chain_levels');
-select is_empty($$ delete from workout_sessions where id = 'b0000000-0000-0000-0000-000000000002' returning id $$, 'A cannot delete B workout_sessions');
-select is_empty($$ delete from sets where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, 'A cannot delete B sets');
+select throws_ok($$ delete from placement_results where id = 'b0000000-0000-0000-0000-000000000001' returning id $$, '42501', null, 'A cannot delete B placement_results');
+select throws_ok($$ delete from user_programs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$, '42501', null, 'A cannot delete B user_programs');
+select throws_ok($$ delete from user_chain_levels where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning chain $$, '42501', null, 'A cannot delete B user_chain_levels');
+select throws_ok($$ delete from workout_sessions where id = 'b0000000-0000-0000-0000-000000000002' returning id $$, '42501', null, 'A cannot delete B workout_sessions');
+select throws_ok($$ delete from sets where id = 'b0000000-0000-0000-0000-000000000003' returning id $$, '42501', null, 'A cannot delete B sets');
 
--- No hard deletes, even of own rows: clients soft-delete with `deleted`.
-select is_empty($$ delete from sets returning id $$, 'A cannot hard-delete own sets');
-select is_empty($$ delete from user_programs returning user_id $$, 'A cannot hard-delete own user_programs');
+-- No hard deletes, even of own rows (no DELETE grant): clients soft-delete with `deleted`.
+select throws_ok($$ delete from sets returning id $$, '42501', null, 'A cannot hard-delete own sets');
+select throws_ok($$ delete from user_programs returning user_id $$, '42501', null, 'A cannot hard-delete own user_programs');
 
 -- A can't write rows owned by B.
 select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)

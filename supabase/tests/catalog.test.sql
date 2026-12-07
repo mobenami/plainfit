@@ -36,8 +36,8 @@ select ok((select count(*) from placement_rules) > 0, 'anon can read placement_r
 select throws_ok(
   $$ insert into programs (slug, name, level, days_per_week, est_minutes) values ('x', 'X', 'beginner', 3, 20) $$,
   '42501', null, 'anon cannot insert into programs');
-select is_empty($$ update exercises set name = 'hacked' returning slug $$, 'anon cannot update exercises');
-select is_empty($$ delete from placement_rules returning test $$,          'anon cannot delete placement_rules');
+select throws_ok($$ update exercises set name = 'hacked' returning slug $$, '42501', null, 'anon cannot update exercises');
+select throws_ok($$ delete from placement_rules returning test $$, '42501', null, 'anon cannot delete placement_rules');
 
 -- Signed-in user can read but not write
 reset role;
@@ -47,10 +47,10 @@ select ok((select count(*) from programs) > 0,  'authenticated can read programs
 select throws_ok(
   $$ insert into exercises (slug, name, chain, level, category, measure) values ('x', 'X', 'push', 99, 'push', 'reps') $$,
   '42501', null, 'authenticated cannot insert into exercises');
-select is_empty($$ update programs set name = 'hacked' returning slug $$,           'authenticated cannot update programs');
-select is_empty($$ update program_slots set sets = 6 returning position $$,         'authenticated cannot update program_slots');
-select is_empty($$ delete from program_days returning day_code $$,                   'authenticated cannot delete program_days');
-select is_empty($$ delete from exercises returning slug $$,                          'authenticated cannot delete exercises');
+select throws_ok($$ update programs set name = 'hacked' returning slug $$, '42501', null, 'authenticated cannot update programs');
+select throws_ok($$ update program_slots set sets = 6 returning position $$, '42501', null, 'authenticated cannot update program_slots');
+select throws_ok($$ delete from program_days returning day_code $$, '42501', null, 'authenticated cannot delete program_days');
+select throws_ok($$ delete from exercises returning slug $$, '42501', null, 'authenticated cannot delete exercises');
 
 select * from finish();
 rollback;
