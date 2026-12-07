@@ -63,8 +63,18 @@ export function isAuthGone(error: unknown): boolean {
   return api.code === 'user_not_found' || api.code === 'session_not_found' || api.code === 'refresh_token_not_found'
 }
 
+/**
+ * The request never reached the server. supabase-js also throws
+ * AuthRetryableFetchError for a 500-530 answer, with that status; only status
+ * 0 (or none) means the fetch itself failed. A server error is not "offline"
+ * (AC5, AC21).
+ */
 export function isNetworkError(error: unknown): boolean {
-  return error instanceof NetworkError || error instanceof TypeError || named(error, 'AuthRetryableFetchError')
+  if (error instanceof NetworkError || error instanceof TypeError) return true
+  if (!named(error, 'AuthRetryableFetchError')) return false
+  // Safe: only reads one optional field, type-checked here.
+  const { status } = error as Error & { status?: unknown }
+  return typeof status !== 'number' || status === 0
 }
 
 /** The message for an error thrown by a sign-in step. */

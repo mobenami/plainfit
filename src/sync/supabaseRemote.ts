@@ -5,7 +5,7 @@ import type { SyncCursor, SyncedTable } from '../data/db'
 import type { SyncRecord } from '../data/syncRepository'
 import { SYNCED_TABLES } from '../data/syncTracking'
 import { isAuthGone, isNetworkError } from './authErrors'
-import { getClient } from './client'
+import { getClient, storedSessionUser } from './client'
 import { AuthGoneError, NetworkError, type PulledPage, type Remote } from './remote'
 import { cursorFilter, fromServer, SERVER_KEY, SERVER_TABLE, toServer, type ServerRow } from './rowMapping'
 
@@ -104,9 +104,12 @@ export async function getSupabaseRemote(): Promise<Remote> {
       if (error) throw failure(error, status)
     },
     signOutLocally: async () => {
-      // Local scope: no request, so it works offline. It clears the stored session even on error.
+      // Local scope removes the stored session first, then asks the server to
+      // revoke the refresh token. Offline that request fails, but this device
+      // is already signed out, so sign-out still completes (AC22). An error
+      // with the session still stored means it didn't sign out.
       const { error } = await client.auth.signOut({ scope: 'local' })
-      if (error) throw error
+      if (error && storedSessionUser() !== null) throw error
     },
   }
 }

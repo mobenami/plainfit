@@ -28,6 +28,10 @@ export function getClient(): Promise<SupabaseClient> {
         persistSession: true,
         autoRefreshToken: true,
       },
+      // The sync engine retries on its own triggers (online, foreground, a
+      // change, "Try again"). postgrest's retries only delay a failure, e.g.
+      // ~7 s per offline pull, which sign-out then waits on (AC22).
+      db: { retry: false },
     })
     client.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') onSignedOut?.()
