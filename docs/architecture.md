@@ -83,7 +83,7 @@ Two data rules the progression logic relies on, both checked by `supabase/tests/
 
 RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`, and `*_table_grants.sql` grants those roles `select` only; no client can write, and a write attempt fails with a permission error. `supabase/tests/catalog.test.sql` and `table_grants.test.sql` verify this.
 
-Table privileges for the API roles are granted explicitly on every table rather than relying on Supabase's default grants on `public`: hosted projects created without automatic table exposure have none, and every request would fail with "permission denied" despite the RLS policies. RLS decides which rows; grants decide which operations.
+Table privileges for the API roles are granted explicitly on every table rather than relying on Supabase's default grants on `public`: hosted projects created without automatic table exposure have none, and every request would fail with "permission denied" despite the RLS policies. RLS decides which rows; grants decide which operations. Local Supabase matches hosted: `supabase/config.jsonc` sets `auto_expose_new_tables: false`, so a migration that forgets its grants fails locally too. `table_grants.test.sql` lists every table in `public` and expects no views or sequences, so adding any new object there fails the test until its grants are added to a migration and checked.
 
 ### User data (built)
 Same shape in Dexie and Supabase. In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
