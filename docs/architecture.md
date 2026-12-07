@@ -40,7 +40,7 @@ src/
 e2e/                      Playwright tests (run against the production build)
 supabase/
   config.jsonc            local Supabase config (local-only; email templates, Google provider)
-  migrations/             schema changes (catalog, user data, delete_my_account)
+  migrations/             schema changes (catalog, user data, delete_my_account, table grants)
   templates/              auth email templates (link and 6-digit code)
   seed.sql                catalog data
   tests/                  pgTAP tests (run with `npm run test:db`)
@@ -81,7 +81,9 @@ Chains: `push` (7 levels), `shoulder` (2), `squat` (5), `hinge` (3), `calves` (2
 
 Two data rules the progression logic relies on, both checked by `supabase/tests/catalog.test.sql`: every exercise in a chain has the same `measure`, so a slot's range stays valid after a level change; and a chain appears at most once per program day.
 
-RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`; no client can write. `supabase/tests/catalog.test.sql` verifies this.
+RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`, and `*_table_grants.sql` grants those roles `select` only; no client can write, and a write attempt fails with a permission error. `supabase/tests/catalog.test.sql` and `table_grants.test.sql` verify this.
+
+Table privileges for the API roles are granted explicitly on every table rather than relying on Supabase's default grants on `public`: hosted projects created without automatic table exposure have none, and every request would fail with "permission denied" despite the RLS policies. RLS decides which rows; grants decide which operations.
 
 ### User data (built)
 Same shape in Dexie and Supabase. In Supabase every table has RLS on `user_id = auth.uid()`. IDs are client-generated UUIDs.
