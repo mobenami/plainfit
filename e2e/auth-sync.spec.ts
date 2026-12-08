@@ -1,8 +1,10 @@
-// E2E for specs/features/20261206-1433-auth-and-sync.md.
-// Written from the spec's acceptance criteria and UI contract. Each test starts
+// E2E for specs/features/20261206-1433-auth-and-sync.md and, for email
+// sign-in, specs/features/20261208-0829-email-link-only-sign-in.md, which
+// replaces auth spec AC5-AC8 (the email holds only a link; no code).
+// Written from the specs' acceptance criteria and UI contracts. Each test starts
 // from fresh browser contexts (empty IndexedDB, no session) and fresh email
 // addresses, and sets up its own data through the app. Sign-in uses the email
-// code or link, read from the local Supabase mail catcher. Dates and timers run
+// link, read from the local Supabase mail catcher. Dates and timers run
 // on Playwright's clock, in UTC. Needs the local Supabase (`npm run db:start`)
 // and a build with VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY pointing at it.
 // Failures (send, sync, download, delete) are forced by failing the request to
@@ -225,8 +227,10 @@ async function spaceSend(page: Page, email: string) {
 }
 
 interface Mail {
-  code: string
   link: string
+  text: string
+  html: string
+  subject: string
 }
 
 async function mailCount(email: string): Promise<number> {
@@ -235,7 +239,7 @@ async function mailCount(email: string): Promise<number> {
   return body.messages?.length ?? 0
 }
 
-/** Waits for email number `count` (1-based) to `email` and returns its code and link. */
+/** Waits for email number `count` (1-based) to `email` and returns its link and content. */
 async function waitForMail(email: string, count = 1): Promise<Mail> {
   let found: Mail | null = null
   await expect(async () => {
@@ -243,25 +247,33 @@ async function waitForMail(email: string, count = 1): Promise<Mail> {
     const body = (await res.json()) as { messages: { ID: string }[] }
     expect(body.messages.length).toBeGreaterThanOrEqual(count)
     // Newest first.
-    const msg = (await (await fetch(`${MAIL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { HTML: string; Text: string }
-    const code = /\b(\d{6})\b/.exec(msg.Text)?.[1]
+    const msg = (await (await fetch(`${MAIL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as {
+      HTML: string
+      Text: string
+      Subject: string
+    }
     const href = /href="([^"]+)"/.exec(msg.HTML)?.[1]
-    expect(code).toBeTruthy()
     expect(href).toBeTruthy()
-    found = { code: code!, link: href!.replaceAll('&amp;', '&') }
+    found = { link: href!.replaceAll('&amp;', '&'), text: msg.Text, html: msg.HTML, subject: msg.Subject }
   }).toPass({ timeout: 15_000 })
   return found!
 }
 
-/** On /account as a guest: asks for an email and waits for the code step. */
+const sentText = (email: string) => `We sent a sign-in link to ${email}.`
+const CHECK_EMAIL_NOTE = 'Open the link to sign in. It works once, for 1 hour.'
+const LINK_EXPIRED = 'This sign-in link has expired or was already used. Send a new email.'
+const CONFIRM_TEXT = "This sign-in link wasn't requested on this device. Continue only if you asked for it."
+const CONFIRM_DATA = 'Your workouts on this device will be added to this account.'
+
+/** On /account as a guest: asks for an email and waits for the check-email step (link spec AC1). */
 async function requestEmail(page: Page, email: string) {
   await page.getByLabel('Email', { exact: true }).fill(email)
   await spaceSend(page, email)
   await button(page, 'Email me a sign-in link').click()
-  await expect(page.getByText(`We sent a sign-in link and a 6-digit code to ${email}.`)).toBeVisible()
+  await expect(page.getByText(sentText(email), { exact: true })).toBeVisible()
 }
 
-/** Signs in with the email code from /account; ends wherever the app goes (home or onboarding). */
+/** Signs in with the email link, opened where it was asked for; ends wherever the app goes (home or onboarding). */
 async function signIn(page: Page, email: string, opts: { from?: 'account' | 'intro' } = {}) {
   const before = await mailCount(email)
   if (opts.from === 'intro') {
@@ -273,8 +285,7 @@ async function signIn(page: Page, email: string, opts: { from?: 'account' | 'int
   await expect(h1(page, 'Account')).toBeVisible()
   await requestEmail(page, email)
   const mail = await waitForMail(email, before + 1)
-  await page.getByLabel('6-digit code').fill(mail.code)
-  await button(page, 'Sign in').click()
+  await page.goto(mail.link)
   await expect(page).not.toHaveURL(/\/account/, { timeout: 15_000 })
 }
 
@@ -361,135 +372,6 @@ test.describe('signing in', () => {
       await expect(page.getByLabel('Email', { exact: true })).toHaveValue(value)
     }
     expect(sent).toBe(0)
-    await context.close()
-  })
-
-  test('AC5, AC6: the code step; a different email; Send again voids the old code; a wrong code; the right code signs in', async ({ browser }) => {
-    const { context, page } = await device(browser)
-    await onboard(page)
-    const email = freshEmail('code')
-    await page.goto('/account')
-    await requestEmail(page, email)
-    const first = await waitForMail(email, 1)
-    await expect(page.getByText('Open the link on this device, or enter the code here.', { exact: true })).toBeVisible()
-    await expect(page.getByLabel('6-digit code')).toBeVisible()
-    await expect(button(page, 'Sign in')).toBeVisible()
-    await expect(button(page, 'Send again')).toBeVisible()
-
-    await button(page, 'Use a different email').click()
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
-    await spaceSend(page, email)
-    await button(page, 'Email me a sign-in link').click()
-    await expect(page.getByText(`We sent a sign-in link and a 6-digit code to ${email}.`)).toBeVisible()
-    await waitForMail(email, 2)
-
-    await spaceSend(page, email)
-    await button(page, 'Send again').click()
-    const latest = await waitForMail(email, 3)
-
-    await page.getByLabel('6-digit code').fill(first.code)
-    await button(page, 'Sign in').click()
-    await expect(alertBox(page)).toHaveText("That code didn't work. Check it, or send a new email.")
-    await expect(page.getByLabel('6-digit code')).toHaveValue(first.code)
-
-    await page.getByLabel('6-digit code').fill(latest.code)
-    await button(page, 'Sign in').click()
-    await expect(page).toHaveURL(`${BASE_URL}/`)
-    await expect(h1(page, 'PlainFit')).toBeVisible()
-    await page.goto('/account')
-    await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
-    await context.close()
-  })
-
-  test('AC5: a failed send and too many emails show their alerts and stay on the step', async ({ browser }) => {
-    const { context, page } = await device(browser)
-    await page.goto('/account')
-    await page.route('**/auth/v1/otp**', (route) =>
-      route.fulfill(
-        fake(500, { code: 500, error_code: 'unexpected_failure', msg: 'Error sending magic link email' }, { 'x-sb-error-code': 'unexpected_failure' }),
-      ),
-    )
-    await page.getByLabel('Email', { exact: true }).fill('fail@example.test')
-    await button(page, 'Email me a sign-in link').click()
-    await expect(alertBox(page)).toHaveText("Couldn't send the email. Try again.")
-    await expect(button(page, 'Email me a sign-in link')).toBeVisible()
-
-    await page.unroute('**/auth/v1/otp**')
-    await page.route('**/auth/v1/otp**', (route) =>
-      route.fulfill(
-        fake(
-          429,
-          { code: 429, error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 60 seconds.' },
-          { 'x-sb-error-code': 'over_email_send_rate_limit' },
-        ),
-      ),
-    )
-    await button(page, 'Email me a sign-in link').click()
-    await expect(alertBox(page)).toHaveText('Too many emails. Wait a few minutes and try again.')
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('fail@example.test')
-    await context.close()
-  })
-
-  test('AC7: the link signs in where it was requested; used again, or in another browser, it shows its message', async ({ browser }) => {
-    const email = freshEmail('link')
-    const a = await device(browser)
-    await a.page.goto('/account')
-    await requestEmail(a.page, email)
-    const mail = await waitForMail(email, 1)
-
-    // Another browser first: no sign-in, its message.
-    const other = await device(browser)
-    await other.page.goto(mail.link)
-    await expect(alertBox(other.page)).toHaveText(
-      'Open the link on the device where you asked for it, or enter the code from the email there.',
-    )
-    await expect(button(other.page, 'Continue with Google')).toBeVisible()
-
-    // A second email, opened where it was requested.
-    await spaceSend(a.page, email)
-    await button(a.page, 'Send again').click()
-    const fresh = await waitForMail(email, 2)
-    await a.page.goto(fresh.link)
-    await expect(a.page).toHaveURL(/\/onboarding$/) // a new account with no data
-    await a.page.goto('/account')
-    await expect(a.page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
-
-    // The same link again, on a third (guest) device: used.
-    const third = await device(browser)
-    await third.page.goto(fresh.link)
-    await expect(alertBox(third.page)).toHaveText('This sign-in link has expired or was already used. Send a new email.')
-    await expect(button(third.page, 'Continue with Google')).toBeVisible()
-    await Promise.all([a.context.close(), other.context.close(), third.context.close()])
-  })
-
-  test('AC8: offline, every sign-in action shows the offline alert, sends nothing and keeps the values', async ({ browser }) => {
-    const { context, page } = await device(browser)
-    const sent: string[] = []
-    page.on('request', (r) => {
-      if (AUTH_SERVER.test(r.url())) sent.push(r.url())
-    })
-    // Reach the code step online, then go offline.
-    const email = freshEmail('offline')
-    await page.goto('/account')
-    await requestEmail(page, email)
-    const online = sent.length
-    await context.setOffline(true)
-
-    await page.getByLabel('6-digit code').fill('123456')
-    await button(page, 'Sign in').click()
-    await expect(alertBox(page)).toHaveText(OFFLINE_SIGN_IN)
-    await expect(page.getByLabel('6-digit code')).toHaveValue('123456')
-    await button(page, 'Send again').click()
-    await expect(alertBox(page)).toHaveText(OFFLINE_SIGN_IN)
-    await expect(page.getByLabel('6-digit code')).toHaveValue('123456')
-
-    // Back to the first step (no network needed): each action alone shows the alert.
-    await button(page, 'Use a different email').click()
-    await expect(alertBox(page)).toHaveCount(0)
-    await button(page, 'Email me a sign-in link').click()
-    await expect(alertBox(page)).toHaveText(OFFLINE_SIGN_IN)
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
-    expect(sent.length).toBe(online)
     await context.close()
   })
 
@@ -1083,8 +965,7 @@ test.describe('privacy and errors', () => {
     await page.goto('/account')
     await requestEmail(page, email)
     const mail = await waitForMail(email, sent + 1)
-    await page.getByLabel('6-digit code').fill(mail.code)
-    await button(page, 'Sign in').click()
+    await page.goto(mail.link)
     await expect(alertBox(page)).toContainText(DOWNLOAD_FAILED)
     await expect(page.getByText('boom')).toHaveCount(0)
     await expect(page).toHaveURL(/\/account/)
@@ -1103,5 +984,341 @@ test.describe('privacy and errors', () => {
     expect(await homeText(page)).toBe(before)
     await waitSynced(page)
     await context.close()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Email sign-in with a link only (specs/features/20261208-0829-email-link-only-sign-in.md)
+// ---------------------------------------------------------------------------
+
+test.describe('email link sign-in', () => {
+  /** Asks for a link on a fresh guest device and returns it. */
+  async function linkFor(browser: Browser, email: string) {
+    const asker = await device(browser)
+    await asker.page.goto('/account')
+    const before = await mailCount(email)
+    await requestEmail(asker.page, email)
+    const mail = await waitForMail(email, before + 1)
+    return { asker, mail }
+  }
+
+  test('link AC1, AC2, AC12: the check-email step has no code; the email has only a link; a different email keeps the address', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    const email = freshEmail('step')
+    await page.goto('/account')
+    await requestEmail(page, email)
+    await expect(page.getByText(CHECK_EMAIL_NOTE, { exact: true })).toBeVisible()
+    await expect(button(page, 'Send again')).toBeVisible()
+    await expect(button(page, 'Use a different email')).toBeVisible()
+    await expect(page.getByLabel('6-digit code')).toHaveCount(0)
+    await expect(button(page, 'Sign in')).toHaveCount(0)
+    for (const gone of [
+      'We sent a sign-in link and a 6-digit code to',
+      'Open the link on this device, or enter the code here.',
+      "That code didn't work. Check it, or send a new email.",
+      'Open the link on the device where you asked for it, or enter the code from the email there.',
+    ]) {
+      await expect(page.getByText(gone)).toHaveCount(0)
+    }
+
+    // AC2, new address: a link and no 6-digit number; it says once, 1 hour, ignore.
+    const first = await waitForMail(email, 1)
+    expect(first.text).not.toMatch(/\b\d{6}\b/)
+    expect(first.html).not.toMatch(/>\s*\d{6}\s*</)
+    expect(first.text).toContain('The link works once, for 1 hour.')
+    expect(first.text).toContain("If you didn't ask to sign in, ignore this email.")
+
+    await button(page, 'Use a different email').click()
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
+
+    // AC3: opened where it was asked for → signed in, no dialog (new empty account → onboarding).
+    await page.goto(first.link)
+    await expect(dialog(page, `Sign in as ${email}?`)).toHaveCount(0)
+    await expect(page).toHaveURL(/\/onboarding$/)
+
+    // AC2, existing account: the same kind of email.
+    const other = await device(browser)
+    await other.page.goto('/account')
+    await requestEmail(other.page, email)
+    const second = await waitForMail(email, 2)
+    expect(second.text).not.toMatch(/\b\d{6}\b/)
+    expect(second.subject).toBe(first.subject)
+    expect(second.link).toMatch(/\/account\?/)
+    await Promise.all([context.close(), other.context.close()])
+  })
+
+  test('link AC3, AC13: a link opened in the browser that asked signs in and opens home; it stays signed in after a reload', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    await onboard(page)
+    const email = freshEmail('same')
+    await signIn(page, email)
+    await expect(page).toHaveURL(`${BASE_URL}/`)
+    await expect(h1(page, 'PlainFit')).toBeVisible()
+    await page.reload()
+    await page.goto('/account')
+    await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
+    await context.close()
+  })
+
+  test('link AC15: a new tab of the browser that asked signs in without the dialog', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    const email = freshEmail('tab')
+    await page.goto('/account')
+    await requestEmail(page, email)
+    const mail = await waitForMail(email, 1)
+    const tab = await context.newPage()
+    await instrument(tab)
+    await tab.goto(mail.link)
+    await expect(tab).toHaveURL(/\/onboarding$/)
+    await expect(dialog(tab, `Sign in as ${email}?`)).toHaveCount(0)
+    await tab.goto('/account')
+    await expect(tab.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
+    await context.close()
+  })
+
+  test('link AC4, AC15: another device asks first (no data: no workouts line, Cancel focused); Sign in signs it in; the asker stays a guest', async ({ browser }) => {
+    const email = freshEmail('cross')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await b.page.goto(mail.link)
+    const box = dialog(b.page, `Sign in as ${email}?`)
+    await expect(box).toBeVisible()
+    await expect(box.getByText(CONFIRM_TEXT, { exact: true })).toBeVisible()
+    await expect(box.getByText(CONFIRM_DATA)).toHaveCount(0)
+    await expect(box.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+    await expect(b.page).toHaveURL(`${BASE_URL}/account`) // AC19
+    await box.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(b.page).toHaveURL(/\/onboarding$/) // empty account, empty device → onboarding
+    await b.page.goto('/account')
+    await expect(b.page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
+
+    // Device A: still on the check-email step, and a guest after a reload.
+    await expect(asker.page.getByText(sentText(email), { exact: true })).toBeVisible()
+    await asker.page.reload()
+    await expect(button(asker.page, 'Continue with Google')).toBeVisible()
+    await expect(asker.page.getByText(/^Signed in as/)).toHaveCount(0)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC4, AC15: with local data the dialog says the workouts will be added; Sign in merges them into the account', async ({ browser }) => {
+    const email = freshEmail('crossdata')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await onboard(b.page, P1)
+    await playWorkoutA(b.page)
+    const before = await historyLinks(b.page)
+    await b.page.goto(mail.link)
+    const box = dialog(b.page, `Sign in as ${email}?`)
+    await expect(box.getByText(CONFIRM_DATA, { exact: true })).toBeVisible()
+    await box.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(b.page).toHaveURL(`${BASE_URL}/`)
+    await waitSynced(b.page)
+    expect(await historyLinks(b.page)).toEqual(before)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC15: a browser that asked for another address still gets the dialog', async ({ browser }) => {
+    const email = freshEmail('wanted')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await b.page.goto('/account')
+    await requestEmail(b.page, freshEmail('otheraddr'))
+    await b.page.goto(mail.link)
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toBeVisible()
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC16: Cancel leaves a guest with data unchanged and no message; the link is spent', async ({ browser }) => {
+    const email = freshEmail('cancel')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await onboard(b.page, P1)
+    const before = await homeText(b.page)
+    await b.page.goto(mail.link)
+    const box = dialog(b.page, `Sign in as ${email}?`)
+    await box.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(box).toHaveCount(0)
+    await expect(button(b.page, 'Email me a sign-in link')).toBeVisible()
+    await expect(alertBox(b.page)).toHaveCount(0)
+    await b.page.reload()
+    await expect(button(b.page, 'Continue with Google')).toBeVisible()
+    await expect(b.page.getByText(/^Signed in as/)).toHaveCount(0)
+    expect(await homeText(b.page)).toBe(before)
+
+    await b.page.goto(mail.link)
+    await expect(alertBox(b.page)).toHaveText(LINK_EXPIRED)
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toHaveCount(0)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC16: Escape closes the dialog like Cancel', async ({ browser }) => {
+    const email = freshEmail('escape')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await b.page.goto(mail.link)
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toBeVisible()
+    await b.page.keyboard.press('Escape')
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toHaveCount(0)
+    await expect(button(b.page, 'Continue with Google')).toBeVisible()
+    await expect(alertBox(b.page)).toHaveCount(0)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC17: reloading while the dialog is open leaves a guest; the link is spent', async ({ browser }) => {
+    const email = freshEmail('reload')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await onboard(b.page, P1)
+    const before = await homeText(b.page)
+    await b.page.goto(mail.link)
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toBeVisible()
+    await b.page.reload()
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toHaveCount(0)
+    await expect(button(b.page, 'Continue with Google')).toBeVisible()
+    await expect(b.page.getByText(/^Signed in as/)).toHaveCount(0)
+    expect(await homeText(b.page)).toBe(before)
+    await b.page.goto(mail.link)
+    await expect(alertBox(b.page)).toHaveText(LINK_EXPIRED)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC18: offline, Sign in shows the offline alert in the dialog, which stays open', async ({ browser }) => {
+    const email = freshEmail('dlgoff')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await b.page.goto(mail.link)
+    const box = dialog(b.page, `Sign in as ${email}?`)
+    await expect(box).toBeVisible()
+    await b.context.setOffline(true)
+    await box.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(box.getByRole('alert')).toHaveText(OFFLINE_SIGN_IN)
+    await expect(box).toBeVisible()
+    await expect(b.page.getByText(/^Signed in as/)).toHaveCount(0)
+    await Promise.all([asker.context.close(), b.context.close()])
+  })
+
+  test('link AC6, AC7, AC19: Send again voids the earlier link; a used link shows its message on a clean /account; a new email then shows no old alert', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    const email = freshEmail('again')
+    await page.goto('/account')
+    await requestEmail(page, email)
+    const first = await waitForMail(email, 1)
+    await spaceSend(page, email)
+    await button(page, 'Send again').click()
+    const latest = await waitForMail(email, 2)
+    await expect(page.getByText(sentText(email), { exact: true })).toBeVisible()
+
+    // The earlier link no longer works.
+    await page.goto(first.link)
+    await expect(alertBox(page)).toHaveText(LINK_EXPIRED)
+    await expect(button(page, 'Continue with Google')).toBeVisible()
+    await expect(page).toHaveURL(`${BASE_URL}/account`)
+
+    // AC19: a new email shows the check-email step with no alert.
+    await requestEmail(page, email)
+    await expect(alertBox(page)).toHaveCount(0)
+    const newest = await waitForMail(email, 3)
+    expect(newest.link).not.toBe(latest.link)
+
+    // The newest link signs in; opened again elsewhere it is used.
+    await page.goto(newest.link)
+    await expect(page).toHaveURL(/\/onboarding$/)
+    const third = await device(browser)
+    await third.page.goto(newest.link)
+    await expect(alertBox(third.page)).toHaveText(LINK_EXPIRED)
+    await expect(button(third.page, 'Continue with Google')).toBeVisible()
+    await Promise.all([context.close(), third.context.close()])
+  })
+
+  test('link AC14: a damaged link shows the expired-link message and no raw error', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    await page.goto('/account?token_hash=not-a-real-hash&type=email')
+    await expect(alertBox(page)).toHaveText(LINK_EXPIRED)
+    await expect(page).toHaveURL(`${BASE_URL}/account`)
+    await expect(button(page, 'Continue with Google')).toBeVisible()
+    await context.close()
+  })
+
+  test('link AC8: a failed send and too many emails, on the form and on the check-email step, keep the step and the address', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    const email = freshEmail('sendfail')
+    await page.goto('/account')
+    const failWith = async (status: number, code: string) => {
+      await page.unroute('**/auth/v1/otp**')
+      await page.route('**/auth/v1/otp**', (route) =>
+        route.fulfill(fake(status, { code: status, error_code: code, msg: 'x' }, { 'x-sb-error-code': code })),
+      )
+    }
+    await failWith(500, 'unexpected_failure')
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await button(page, 'Email me a sign-in link').click()
+    await expect(alertBox(page)).toHaveText("Couldn't send the email. Try again.")
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
+    await failWith(429, 'over_email_send_rate_limit')
+    await button(page, 'Email me a sign-in link').click()
+    await expect(alertBox(page)).toHaveText('Too many emails. Wait a few minutes and try again.')
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
+
+    await page.unroute('**/auth/v1/otp**')
+    await requestEmail(page, email)
+    for (const [status, code, text] of [
+      [500, 'unexpected_failure', "Couldn't send the email. Try again."],
+      [429, 'over_email_send_rate_limit', 'Too many emails. Wait a few minutes and try again.'],
+    ] as const) {
+      await failWith(status, code)
+      await button(page, 'Send again').click()
+      await expect(alertBox(page)).toHaveText(text)
+      await expect(page.getByText(sentText(email), { exact: true })).toBeVisible()
+    }
+    await context.close()
+  })
+
+  test('link AC9: offline, Email me a sign-in link and Send again show only the offline alert, send nothing and keep the address', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    const email = freshEmail('offline')
+    await page.goto('/account')
+    await requestEmail(page, email)
+    const sent: string[] = []
+    page.on('request', (r) => {
+      if (AUTH_SERVER.test(r.url())) sent.push(r.url())
+    })
+    await context.setOffline(true)
+    await button(page, 'Send again').click()
+    await expect(alertBox(page)).toHaveText(OFFLINE_SIGN_IN)
+    await expect(page.getByText(sentText(email), { exact: true })).toBeVisible()
+    await button(page, 'Use a different email').click()
+    await button(page, 'Email me a sign-in link').click()
+    await expect(alertBox(page)).toHaveText(OFFLINE_SIGN_IN)
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email)
+    expect(sent).toEqual([])
+    await context.close()
+  })
+
+  test('link AC10: a link opened while signed in is ignored; the current account and its data stay', async ({ browser }) => {
+    const { context, page } = await device(browser)
+    await onboard(page)
+    const mine = freshEmail('mine')
+    await signIn(page, mine)
+    const before = await homeText(page)
+    const theirs = freshEmail('theirs')
+    const { asker, mail } = await linkFor(browser, theirs)
+    await page.goto(mail.link)
+    await expect(page.getByText(`Signed in as ${mine}`, { exact: true })).toBeVisible()
+    await expect(dialog(page, `Sign in as ${theirs}?`)).toHaveCount(0)
+    expect(await homeText(page)).toBe(before)
+    await Promise.all([context.close(), asker.context.close()])
+  })
+
+  test('link AC11: a link opened on another device with a workout in progress shows the block and does not sign in', async ({ browser }) => {
+    const email = freshEmail('busy')
+    const { asker, mail } = await linkFor(browser, email)
+    const b = await device(browser)
+    await onboard(b.page)
+    await startWorkout(b.page)
+    await b.page.goto(mail.link)
+    await expect(b.page.getByText(BLOCKED, { exact: true })).toBeVisible()
+    await expect(dialog(b.page, `Sign in as ${email}?`)).toHaveCount(0)
+    await expect(b.page.getByText(/^Signed in as/)).toHaveCount(0)
+    await Promise.all([asker.context.close(), b.context.close()])
   })
 })

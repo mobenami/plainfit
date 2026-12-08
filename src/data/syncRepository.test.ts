@@ -8,6 +8,7 @@ import {
   getActiveSessions,
   getPendingChanges,
   getSyncState,
+  hasLocalData,
   markPushed,
   PROGRAM_KEY,
   SELECTION_KEY,
@@ -219,6 +220,37 @@ describe('clearAccountData and getActiveSessions', () => {
       { ...base, id: 'b', status: 'ended', startedAt: '2026-12-02T09:00:00.000Z', endedAt: '2026-12-02T10:00:00.000Z' },
     ])
     expect(await getActiveSessions(untracked)).toEqual([{ id: 'a', startedAt: '2026-12-03T09:00:00.000Z' }])
+  })
+})
+
+describe('hasLocalData (email link spec AC15)', () => {
+  const session = {
+    id: 's',
+    programSlug: 'beginner_3x',
+    dayCode: 'A',
+    status: 'ended',
+    startedAt: '2026-12-02T09:00:00.000Z',
+    endedAt: '2026-12-02T10:00:00.000Z',
+    plan: [],
+    skipped: [],
+    levelChanges: [],
+  } as const
+
+  it('is false on an empty device, even with the sound setting and a selection', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.settings.put({ key: 'sound', value: false })
+    await tracked.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
+    expect(await hasLocalData(untracked)).toBe(false)
+  })
+
+  it.each([
+    ['a program', (db: PlainFitDb) => db.userPrograms.add({ id: 'u', programSlug: 'beginner_3x', startedAt: 't', nextDayCode: 'A' })],
+    ['only a placement test', (db: PlainFitDb) => db.placementResults.add({ id: 'p', pushUpsMax: 1, squats60s: 1, plankSec: 1, takenAt: 't' })],
+    ['only a workout', (db: PlainFitDb) => db.workoutSessions.add({ ...session, plan: [], skipped: [], levelChanges: [] })],
+  ])('is true with %s', async (_name, seed) => {
+    const { tracked, untracked } = pair()
+    await seed(tracked)
+    expect(await hasLocalData(untracked)).toBe(true)
   })
 })
 

@@ -6,8 +6,9 @@ import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { useSyncStatus } from '../hooks/useSyncStatus'
 import styles from './AccountScreen.module.css'
-import { CODE_FORM_ID, CodeStep } from './account/CodeStep'
+import { CheckEmailStep } from './account/CheckEmailStep'
 import { DeleteAccountDialog } from './account/DeleteAccountDialog'
+import { LinkConfirmDialog } from './account/LinkConfirmDialog'
 import { ERROR_TEXT } from './account/messages'
 import { SignedInView } from './account/SignedInView'
 import { SignInForm } from './account/SignInForm'
@@ -15,18 +16,23 @@ import { SignOutDialog } from './account/SignOutDialog'
 
 /** /account (auth spec AC3-AC9, AC20-AC24, AC27). */
 export function AccountScreen() {
-  const { auth, inProgress, error: loadError } = useLoaderData<AccountData>()
+  const { auth, inProgress, error: loadError, confirmEmail, localData } = useLoaderData<AccountData>()
   const actionData = useActionData<AccountActionData>()
   const navigation = useNavigation()
   const navigate = useNavigate()
   const { pending } = useSyncStatus()
   const signOutFetcher = useFetcher()
   const deleteFetcher = useFetcher<AccountActionData>()
+  const confirmFetcher = useFetcher<AccountActionData>()
+  const cancelFetcher = useFetcher()
   const [dialog, setDialog] = useState<'sign-out' | 'delete' | null>(null)
 
   const submittingIntent = navigation.formData?.get('intent')
   const busy = (intent: string) => navigation.state === 'submitting' && submittingIntent === intent
-  const error = actionData?.error ?? loadError
+  // AC18: while the link still waits, "Sign in" failures show in its dialog.
+  const confirmError = confirmFetcher.state === 'idle' ? (confirmFetcher.data?.error ?? null) : null
+  const confirming = confirmEmail !== null && cancelFetcher.state === 'idle'
+  const error = actionData?.error ?? (confirming ? null : confirmError) ?? loadError
   const downloadFailed = error === 'download-failed'
   // A signed-in user sees only the download failure; the others belong to signing in.
   const shownError = auth.status === 'signed-in' && !downloadFailed ? null : error
@@ -43,13 +49,9 @@ export function AccountScreen() {
   } else if (inProgress) {
     body = <p>Finish or end your workout first. Then you can sign in.</p>
     actions = <Button onClick={() => navigate('/workout')}>Resume workout</Button>
-  } else if (actionData?.step === 'code' && actionData.email) {
-    body = <CodeStep email={actionData.email} />
-    actions = (
-      <Button type="submit" form={CODE_FORM_ID} busy={busy(ACCOUNT_INTENTS.verifyCode)}>
-        Sign in
-      </Button>
-    )
+  } else if (actionData?.step === 'sent' && actionData.email) {
+    // Email link spec AC1: the link finishes sign-in, so this step has no primary action.
+    body = <CheckEmailStep email={actionData.email} />
   } else {
     body = (
       <>
@@ -86,6 +88,16 @@ export function AccountScreen() {
         </div>
       )}
       {body}
+      {confirming && (
+        <LinkConfirmDialog
+          email={confirmEmail}
+          localData={localData}
+          busy={confirmFetcher.state !== 'idle'}
+          error={confirmError ? ERROR_TEXT[confirmError] : null}
+          onConfirm={() => void confirmFetcher.submit({ intent: ACCOUNT_INTENTS.confirmLink }, { method: 'post' })}
+          onCancel={() => void cancelFetcher.submit({ intent: ACCOUNT_INTENTS.cancelLink }, { method: 'post' })}
+        />
+      )}
       {dialog === 'sign-out' && (
         <SignOutDialog
           unsynced={pending > 0}

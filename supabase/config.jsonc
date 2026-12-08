@@ -286,7 +286,7 @@
       //   "sender_name": "Admin"
       // },
 
-      // One email holds both the sign-in link and the 6-digit code (auth spec AC5).
+      // One email holds only a sign-in link with a token hash, no code (email link spec AC2).
       // A new user gets "confirmation", an existing one "magic_link".
       "template": {
         "magic_link": {

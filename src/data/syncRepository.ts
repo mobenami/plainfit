@@ -282,3 +282,16 @@ export async function getActiveSessions(
   const rows = await database.workoutSessions.where('status').equals('active').toArray()
   return rows.map(({ id, startedAt }) => ({ id, startedAt }))
 }
+
+/**
+ * Whether the device holds training data that a sign-in would merge into the
+ * account (email link spec AC15): a program, a placement test or a workout.
+ */
+export async function hasLocalData(database: PlainFitDb = untrackedDb): Promise<boolean> {
+  const counts = await Promise.all([
+    database.userPrograms.count(),
+    database.placementResults.count(),
+    database.workoutSessions.count(),
+  ])
+  return counts.some((count) => count > 0)
+}
