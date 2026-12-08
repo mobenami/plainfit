@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthFailure } from '../sync/authErrors'
 import { setSyncStatus } from '../sync/syncStatus'
-import { renderRoute } from '../test/renderRoute'
+import { renderRoute, seedProgram } from '../test/renderRoute'
 
 const auth = vi.hoisted(() => ({
   getAuthState: vi.fn(),
@@ -11,6 +11,9 @@ const auth = vi.hoisted(() => ({
   completeRedirect: vi.fn(),
   startGoogleSignIn: vi.fn(),
   sendEmailSignIn: vi.fn(),
+  pendingLinkEmail: vi.fn(),
+  confirmPendingLink: vi.fn(),
+  cancelPendingLink: vi.fn(),
   retryDownload: vi.fn(),
   syncNow: vi.fn(),
   signOut: vi.fn(),
@@ -27,6 +30,12 @@ beforeEach(() => {
   auth.isAccountLinked.mockResolvedValue(true)
   auth.completeRedirect.mockResolvedValue(null)
   auth.sendEmailSignIn.mockResolvedValue(undefined)
+  auth.pendingLinkEmail.mockReturnValue(null)
+  auth.confirmPendingLink.mockResolvedValue(undefined)
+  auth.cancelPendingLink.mockImplementation(() => {
+    auth.pendingLinkEmail.mockReturnValue(null)
+    return Promise.resolve('revoked')
+  })
   auth.signOut.mockResolvedValue(undefined)
   auth.deleteAccount.mockResolvedValue(undefined)
   auth.syncNow.mockResolvedValue(undefined)
@@ -99,6 +108,7 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
   })
 
   it.each([
+    ['send-failed', "Couldn't send the email. Try again."],
     ['too-many', 'Too many emails. Wait a few minutes and try again.'],
     ['offline', "You're offline. Connect to the internet to sign in."],
   ] as const)('a failed resend (%s) stays on the check-email step (link AC8, AC9)', async (kind, text) => {
@@ -144,17 +154,98 @@ describe('Google and link returns (AC4, AC7)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('an email link return opens home (link AC3, AC4)', async () => {
+  it('an email link return opens home (link AC3)', async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 15, plankSec: 25 })
     auth.completeRedirect.mockResolvedValue('signed-in')
     const { router } = renderRoute('/account?token_hash=pkce_abc&type=email')
-    await waitFor(() => expect(router.state.location.pathname).not.toBe('/account'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
     expect(auth.completeRedirect).toHaveBeenCalledWith(expect.objectContaining({ search: '?token_hash=pkce_abc&type=email' }))
+  })
+
+  it('after a failed link the address is clean, and a new email shows no old alert (link AC19)', async () => {
+    auth.completeRedirect.mockRejectedValue(new AuthFailure('link-expired'))
+    const { user, router } = renderRoute('/account?token_hash=pkce_old&type=email')
+    expect(await alert()).toHaveTextContent('This sign-in link has expired or was already used. Send a new email.')
+    expect(router.state.location.search).toBe('')
+    await sendEmail(user, 'a@example.test')
+    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(auth.completeRedirect).toHaveBeenCalledTimes(1)
   })
 
   it('a good return opens home', async () => {
     auth.completeRedirect.mockResolvedValue('signed-in')
     const { router } = renderRoute('/account?code=abc')
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/account'))
+  })
+})
+
+describe('a link this browser did not ask for (link AC4, AC15-AC18)', () => {
+  const askToConfirm = () => {
+    auth.completeRedirect.mockImplementation(() => {
+      auth.pendingLinkEmail.mockReturnValue('a@example.test')
+      return Promise.resolve({ confirm: 'a@example.test' })
+    })
+  }
+  const dialog = () => screen.findByRole('dialog', { name: 'Sign in as a@example.test?' })
+
+  it('asks first, with Cancel focused; no data → no workouts line', async () => {
+    askToConfirm()
+    const { router } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    const box = await dialog()
+    expect(within(box).getByText("This sign-in link wasn't requested on this device. Continue only if you asked for it.")).toBeInTheDocument()
+    expect(within(box).queryByText('Your workouts on this device will be added to this account.')).not.toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(router.state.location.search).toBe('')
+    expect(auth.confirmPendingLink).not.toHaveBeenCalled()
+  })
+
+  it('with local data, says the workouts will be added', async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 15, plankSec: 25 })
+    askToConfirm()
+    renderRoute('/account?token_hash=pkce_abc&type=email')
+    expect(within(await dialog()).getByText('Your workouts on this device will be added to this account.')).toBeInTheDocument()
+  })
+
+  it('"Sign in" signs in and opens home', async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 15, plankSec: 25 })
+    askToConfirm()
+    const { user, router } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    await user.click(within(await dialog()).getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(auth.confirmPendingLink).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Cancel" leaves a guest on the form with no message (AC16)', async () => {
+    askToConfirm()
+    const { user } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    await user.click(within(await dialog()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(auth.cancelPendingLink).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('offline on "Sign in": the alert shows in the dialog, which stays open (AC18)', async () => {
+    askToConfirm()
+    auth.confirmPendingLink.mockRejectedValue(new AuthFailure('offline'))
+    const { user } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    const box = await dialog()
+    await user.click(within(box).getByRole('button', { name: 'Sign in' }))
+    expect(await within(box).findByRole('alert')).toHaveTextContent("You're offline. Connect to the internet to sign in.")
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('a link that was dropped meanwhile: the dialog closes and the expired message shows', async () => {
+    askToConfirm()
+    auth.confirmPendingLink.mockImplementation(() => {
+      auth.pendingLinkEmail.mockReturnValue(null)
+      return Promise.reject(new AuthFailure('link-expired'))
+    })
+    const { user } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    await user.click(within(await dialog()).getByRole('button', { name: 'Sign in' }))
+    expect(await alert()).toHaveTextContent('This sign-in link has expired or was already used. Send a new email.')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 
