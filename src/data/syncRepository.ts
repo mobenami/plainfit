@@ -3,6 +3,7 @@
 // for upload again. Only src/sync calls these.
 
 import {
+  SELECTION_ROW_KEY,
   untrackedDb,
   type OutboxEntry,
   type PlacementResultRow,
@@ -12,6 +13,7 @@ import {
   type SyncedTable,
   type SyncStateRow,
   type UserChainLevelRow,
+  type UserExerciseTypesRow,
   type UserProgramRow,
   type WorkoutSessionRow,
 } from './db'
@@ -25,17 +27,20 @@ export interface SyncRowByTable {
   userChainLevels: UserChainLevelRow
   workoutSessions: WorkoutSessionRow
   sets: SetRow
+  userExerciseTypes: Pick<UserExerciseTypesRow, 'types'>
 }
 
 /**
  * One record to push or one pulled. `row` null is a delete (tombstone). The
- * program's key is always PROGRAM_KEY: there is one per user.
+ * program's key is always PROGRAM_KEY and the selection's SELECTION_KEY:
+ * there is one of each per user.
  */
 export type SyncRecord = {
   [T in SyncedTable]: { table: T; key: string; modifiedAt: string; row: SyncRowByTable[T] | null }
 }[SyncedTable]
 
 export const PROGRAM_KEY = 'program'
+export const SELECTION_KEY = SELECTION_ROW_KEY
 
 function withoutId(program: UserProgramRow): SyncRowByTable['userPrograms'] {
   const row: SyncRowByTable['userPrograms'] = {
@@ -55,6 +60,7 @@ const syncTables = (d: PlainFitDb) => [
   d.userChainLevels,
   d.workoutSessions,
   d.sets,
+  d.userExerciseTypes,
 ]
 
 export async function getSyncState(database: PlainFitDb = untrackedDb): Promise<SyncStateRow> {
@@ -68,7 +74,8 @@ export async function countPendingChanges(database: PlainFitDb = untrackedDb): P
 /**
  * The outbox with each record's current local value, read in one snapshot.
  * The program's entries collapse into one record of the single local row; a
- * removed program is never sent (only an untracked sign-out removes it).
+ * removed program is never sent (only an untracked sign-out removes it). The
+ * selection works the same way (exercise types plan, decision 1).
  */
 export async function getPendingChanges(
   database: PlainFitDb = untrackedDb,
@@ -77,11 +84,15 @@ export async function getPendingChanges(
     const entries = await database.syncOutbox.toArray()
     const records: SyncRecord[] = []
     let programAt: string | null = null
+    let selectionAt: string | null = null
     for (const entry of entries) {
       const { key, modifiedAt } = entry
       switch (entry.table) {
         case 'userPrograms':
           if (programAt === null || localWins(modifiedAt, programAt)) programAt = modifiedAt
+          break
+        case 'userExerciseTypes':
+          if (selectionAt === null || localWins(modifiedAt, selectionAt)) selectionAt = modifiedAt
           break
         case 'placementResults':
           records.push({ table: entry.table, key, modifiedAt, row: (await database.placementResults.get(key)) ?? null })
@@ -100,6 +111,15 @@ export async function getPendingChanges(
     const program = await database.userPrograms.toCollection().first()
     if (programAt !== null && program) {
       records.push({ table: 'userPrograms', key: PROGRAM_KEY, modifiedAt: programAt, row: withoutId(program) })
+    }
+    const selection = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
+    if (selectionAt !== null && selection) {
+      records.push({
+        table: 'userExerciseTypes',
+        key: SELECTION_KEY,
+        modifiedAt: selectionAt,
+        row: { types: selection.types },
+      })
     }
     return { entries, records }
   })
@@ -153,6 +173,19 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
     await database.userPrograms.put(next)
     return true
   }
+  if (record.table === 'userExerciseTypes') {
+    // One row, like the program: a pending local change that is later wins,
+    // and a tombstone is ignored (the selection is never deleted).
+    const pending = (await database.syncOutbox.toArray()).filter((e) => e.table === 'userExerciseTypes')
+    if (pending.some((e) => localWins(e.modifiedAt, record.modifiedAt))) return false
+    await dropOutbox(database, ['userExerciseTypes'])
+    if (!record.row) return false
+    const existing = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
+    const next: UserExerciseTypesRow = { key: SELECTION_ROW_KEY, types: record.row.types }
+    if (sameRow(existing ?? null, next)) return false
+    await database.userExerciseTypes.put(next)
+    return true
+  }
   const pending = await database.syncOutbox.get([record.table, record.key])
   if (pending && localWins(pending.modifiedAt, record.modifiedAt)) return false
   if (pending) await database.syncOutbox.delete([record.table, record.key])
@@ -184,7 +217,8 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
  * device still belongs to `expectUserId` (null: guest data being linked). A
  * sign-out that cleared the device in the meantime makes this write nothing
  * (AC22, AC25). `dropLocalProgram` first removes the local program and chain
- * levels and their pending changes: the account's program wins (AC15).
+ * levels, the selection and their pending changes: the account's program
+ * wins (AC15), and its selection with it.
  */
 export async function applyRemote(
   input: {
@@ -206,7 +240,9 @@ export async function applyRemote(
       if (input.dropLocalProgram) {
         await database.userPrograms.clear()
         await database.userChainLevels.clear()
-        await dropOutbox(database, ['userPrograms', 'userChainLevels'])
+        // The account's selection wins with its program (exercise types spec AC29).
+        await database.userExerciseTypes.clear()
+        await dropOutbox(database, ['userPrograms', 'userChainLevels', 'userExerciseTypes'])
         changed = true
       }
       for (const record of input.records) {

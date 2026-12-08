@@ -141,3 +141,43 @@ describe('nextDayCode (spec AC25)', () => {
     expect(nextDayCode('B')).toBe('A')
   })
 })
+
+describe('plan order is the workout order (exercise types spec AC13)', () => {
+  // An added slot (position 103) comes before the finisher (position 8).
+  const adaptedPlan: SessionPlanEntry[] = [
+    { position: 103, chain: 'hinge', exerciseSlug: 'glute_bridge', baseSets: 1, sets: 1, target: 10 },
+    { position: 8, chain: 'climbers', exerciseSlug: 'mountain_climbers', baseSets: 1, sets: 1, target: 30 },
+  ]
+  const logged = (position: number, slug: string, result: number, rating: Rating | null = 'good'): LoggedSet => ({
+    slotPosition: position,
+    exerciseSlug: slug,
+    setNumber: 1,
+    target: 0,
+    result,
+    rating,
+    createdAt: '2026-12-01T09:00:00.000Z',
+  })
+
+  it('currentStep starts with the added slot', () => {
+    expect(currentStep(adaptedPlan, [], [])).toEqual({ kind: 'set', position: 103, setNumber: 1 })
+    expect(currentStep(adaptedPlan, [logged(103, 'glute_bridge', 10)], [])).toEqual({
+      kind: 'set',
+      position: 8,
+      setNumber: 1,
+    })
+  })
+
+  it('isLastSlot: the finisher is last although its position is lower', () => {
+    expect(isLastSlot(adaptedPlan, [], 103)).toBe(false)
+    expect(isLastSlot(adaptedPlan, [], 8)).toBe(true)
+    expect(isLastSlot(adaptedPlan, [8], 103)).toBe(true)
+  })
+
+  it('summaryLines lists the added slot before the finisher', () => {
+    expect(
+      summaryLines(adaptedPlan, [logged(8, 'mountain_climbers', 30), logged(103, 'glute_bridge', 10)]).map(
+        (l) => l.exerciseSlug,
+      ),
+    ).toEqual(['glute_bridge', 'mountain_climbers'])
+  })
+})

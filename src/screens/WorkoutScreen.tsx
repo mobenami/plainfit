@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useFetcher, useLoaderData } from 'react-router'
 import type { WorkoutActionData, WorkoutData, WorkoutIntent } from '../app/workoutRoute'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { catalog, exerciseAt, exerciseBySlug, slotAt } from '../data/catalog'
+import { catalog, exerciseAt, exerciseBySlug } from '../data/catalog'
+import { slotFor } from '../domain/exerciseTypes'
 import { workoutLabel } from '../domain/program'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
@@ -87,14 +88,15 @@ export function WorkoutScreen() {
     )
   }
 
-  const plan = session.plan.toSorted((a, b) => a.position - b.position)
+  // The plan's order is the workout order (exercise types plan, decision 3).
+  const plan = session.plan
   const entryAt = (position: number): SessionPlanEntry => {
     const entry = plan.find((e) => e.position === position)
     if (!entry) throw new Error(`No plan entry at position ${position}`)
     return entry
   }
   const restSecAt = (position: number) =>
-    slotAt(session.programSlug, session.dayCode, position).restSec
+    slotFor(session.programSlug, session.dayCode, position, catalog).restSec
   const isLast = (position: number) => isLastSlot(plan, session.skipped, position)
 
   const closeDialog = () => {

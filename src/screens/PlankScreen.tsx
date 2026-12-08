@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Form, Navigate, useActionData, useNavigation } from 'react-router'
-import type { PlankActionData } from '../app/loaders'
-import { PLACEMENT_FIELDS } from '../app/parsePlacementForm'
+import { Navigate } from 'react-router'
 import { useOnboardingDraft } from '../app/useOnboardingDraft'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
@@ -12,37 +10,36 @@ import { exerciseBySlug } from '../data/catalog'
 import { useStopwatch } from '../hooks/useStopwatch'
 import { useWakeLock } from '../hooks/useWakeLock'
 import styles from './Onboarding.module.css'
-import type { PlacementStepProps } from './placement/types'
+import { PlacementAlerts } from './placement/PlacementAlerts'
+import { PLACEMENT_FORM_ID, PlacementForm } from './placement/PlacementForm'
+import { earlierSteps, previousStepPath } from './placement/steps'
+import { RESULTS_SAVE_ERROR, type PlacementStepProps } from './placement/types'
+import { usePlacementSubmit } from './placement/usePlacementSubmit'
 
-const FORM_ID = 'placement-form'
+const STEP = 'plank'
 
-interface PlankScreenProps extends PlacementStepProps {
-  /** "See my program" (onboarding) or "See my results" (retest). */
-  submitLabel?: string
-}
-
-export function PlankScreen({ basePath = '/onboarding', submitLabel = 'See my program' }: PlankScreenProps) {
-  const { draft } = useOnboardingDraft()
+/** Plank is always the last test, so it always submits. */
+export function PlankScreen({
+  basePath = '/onboarding',
+  submitLabel = 'See my program',
+  saveErrorMessage = RESULTS_SAVE_ERROR,
+}: PlacementStepProps) {
+  const { draft, types, tests, firstBackTo } = useOnboardingDraft()
   const stopwatch = useStopwatch()
   const [seconds, setSeconds] = useState(0)
-  // A new measurement hides the error from the previous, failed submission.
-  const [errorDismissed, setErrorDismissed] = useState(false)
-  const actionData = useActionData<PlankActionData>()
-  const navigation = useNavigation()
+  const submit = usePlacementSubmit()
   useWakeLock(stopwatch.status === 'running')
   const cue = exerciseBySlug('plank').cues
 
-  if (draft.pushUps === undefined || draft.squats === undefined) {
-    return <Navigate to={basePath} replace />
-  }
-
-  const saving = navigation.state !== 'idle' && navigation.formAction !== undefined
-  const failed = actionData?.error === 'save-failed' && !saving && !errorDismissed
-  const blocked = actionData?.error === 'blocked' && !saving && !errorDismissed
+  // Exercise types spec AC6: this visit runs the plank test, and earlier answers are in.
+  const missingEarlier = earlierSteps(tests, STEP).some(
+    (s) => (s === 'push-ups' && draft.pushUps === undefined) || (s === 'squats' && draft.squats === undefined),
+  )
+  if (!tests.includes(STEP) || missingEarlier) return <Navigate to={basePath} replace />
 
   const stop = () => setSeconds(stopwatch.stop())
   const restart = () => {
-    setErrorDismissed(true)
+    submit.dismiss()
     stopwatch.restart()
   }
 
@@ -52,11 +49,11 @@ export function PlankScreen({ basePath = '/onboarding', submitLabel = 'See my pr
   } else if (stopwatch.status === 'stopped') {
     actions = (
       <>
-        <Button variant="secondary" onClick={restart} busy={saving}>
+        <Button variant="secondary" onClick={restart} busy={submit.saving}>
           Restart
         </Button>
-        <Button type="submit" form={FORM_ID} busy={saving}>
-          {failed ? 'Try again' : submitLabel}
+        <Button type="submit" form={PLACEMENT_FORM_ID} busy={submit.saving}>
+          {submit.failed ? 'Try again' : submitLabel}
         </Button>
       </>
     )
@@ -66,7 +63,7 @@ export function PlankScreen({ basePath = '/onboarding', submitLabel = 'See my pr
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title="Plank hold" backTo={`${basePath}/squats`} />
+      <ScreenHeader title="Plank hold" backTo={previousStepPath(basePath, tests, STEP, firstBackTo)} />
       <p className={styles.text}>
         Hold a forearm plank as long as you can with good form. Tap Stop when your hips drop or you
         need to rest.
@@ -74,28 +71,16 @@ export function PlankScreen({ basePath = '/onboarding', submitLabel = 'See my pr
       {cue && <p className={styles.cue}>{cue}</p>}
       {stopwatch.status !== 'idle' && <Timer label="Time held" seconds={stopwatch.elapsedSec} />}
       {stopwatch.status === 'stopped' && (
-        <Form
-          method="post"
-          id={FORM_ID}
-          className={styles.form}
-          onSubmit={() => setErrorDismissed(false)}
+        <PlacementForm
+          types={types}
+          tests={tests}
+          values={{ pushUps: draft.pushUps, squats: draft.squats, plankSec: seconds }}
+          onSubmit={submit.onSubmit}
         >
-          <input type="hidden" name={PLACEMENT_FIELDS.pushUpsMax} value={draft.pushUps} />
-          <input type="hidden" name={PLACEMENT_FIELDS.squats60s} value={draft.squats} />
-          <input type="hidden" name={PLACEMENT_FIELDS.plankSec} value={seconds} />
           <Stepper label="Seconds held" value={seconds} onChange={setSeconds} />
-        </Form>
+        </PlacementForm>
       )}
-      {failed && (
-        <p role="alert" className={styles.alert}>
-          Couldn&apos;t save your results on this device. Try again.
-        </p>
-      )}
-      {blocked && (
-        <p role="alert" className={styles.alert}>
-          Finish or end your workout first. Then you can retake the test.
-        </p>
-      )}
+      <PlacementAlerts failed={submit.failed} blocked={submit.blocked} saveErrorMessage={saveErrorMessage} />
     </Screen>
   )
 }

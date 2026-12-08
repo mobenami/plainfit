@@ -17,16 +17,25 @@ export function RetestResultScreen() {
   return (
     <Screen actions={<Button onClick={() => navigate('/')}>Go to home</Button>}>
       <ScreenHeader title="Retest results" />
+      {/* Exercise types spec AC25: the tests taken; "(was n)" only with an earlier result. */}
       <ul className={styles.results}>
-        <li>
-          Push-ups: {results.pushUpsMax} (was {previous.pushUpsMax})
-        </li>
-        <li>
-          Squats in 60 s: {results.squats60s} (was {previous.squats60s})
-        </li>
-        <li>
-          Plank: {results.plankSec} s (was {previous.plankSec} s)
-        </li>
+        {results.pushUpsMax !== null && (
+          <li>
+            Push-ups: {results.pushUpsMax}
+            {previous.pushUpsMax !== null && ` (was ${previous.pushUpsMax})`}
+          </li>
+        )}
+        {results.squats60s !== null && (
+          <li>
+            Squats in 60 s: {results.squats60s}
+            {previous.squats60s !== null && ` (was ${previous.squats60s})`}
+          </li>
+        )}
+        {results.plankSec !== null && (
+          <li>
+            Plank: {results.plankSec} s{previous.plankSec !== null && ` (was ${previous.plankSec} s)`}
+          </li>
+        )}
       </ul>
       <section className={styles.card} aria-labelledby="retest-changes">
         <h2 id="retest-changes" className={styles.heading}>

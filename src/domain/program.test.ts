@@ -82,3 +82,13 @@ describe('dayLabel (history spec AC8, AC12, AC14)', () => {
     expect(() => dayLabel('beginner_3x', 'C', catalog)).toThrow('Day C missing for beginner_3x')
   })
 })
+
+describe('dayExercises with a selection (exercise types spec AC9, AC13)', () => {
+  it('lists the adapted days: dropped types gone, an added slot before the finisher', () => {
+    const days = dayExercises('advanced_3x', [{ chain: 'hinge', level: 2 }], catalog, ['hinge', 'finishers'])
+    expect(days.map((d) => d.exercises.map((e) => e.slug))).toEqual([
+      ['single_leg_glute_bridge', 'burpee'],
+      ['single_leg_glute_bridge', 'mountain_climbers'],
+    ])
+  })
+})

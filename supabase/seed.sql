@@ -14,10 +14,12 @@
 --                        placement test doesn't set it.
 --   placement_rules    : map placement-test results to a starting level.
 --
--- Choosing the program from the placement test:
+-- Choosing the program from the placement test, on the tests taken only
+-- (a user who leaves out Push, Squat or Plank skips that test):
 --   beginner      : push_ups < 6  OR squats_60s < 20 OR plank_sec < 30
 --   advanced      : push_ups >= 25 AND squats_60s >= 45 AND plank_sec >= 90
 --   intermediate  : everything else
+--   no test taken : beginner
 --
 -- Every exercise in a chain uses the same measure (reps or seconds), so a
 -- slot's [target_min, target_max] stays valid after a level change.

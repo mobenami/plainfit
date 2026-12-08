@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { catalog } from './catalog'
 import { PlainFitDb } from './db'
 import { getSavedProgram, saveOnboarding } from './onboardingRepository'
+import { ALL_TYPES } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
 
 const now = new Date('2026-12-03T09:00:00.000Z')
@@ -97,5 +98,36 @@ describe('onboardingRepository', () => {
     expect(saved?.placementResult).toEqual(intermediate)
     expect(saved?.chainLevels).toHaveLength(second.chainLevels.length)
     expect(saved?.chainLevels).toEqual(expect.arrayContaining(second.chainLevels))
+  })
+})
+
+describe('onboardingRepository with exercise types (exercise types spec AC8, AC28)', () => {
+  it('saves the selection and the tests taken, with null for the others', async () => {
+    const database = freshDb()
+    const results = { pushUpsMax: 12, squats60s: null, plankSec: null }
+    await saveOnboarding(
+      { results, assignment: assignProgram(results, catalog, ['push', 'pull']), now, types: ['pull', 'push'] },
+      database,
+    )
+    const saved = await getSavedProgram(database)
+    expect(saved?.exerciseTypes).toEqual(['push', 'pull'])
+    expect(saved?.placementResult).toEqual(results)
+    expect(saved?.chainLevels.map((c) => c.chain).toSorted()).toEqual(['pull', 'push'])
+    expect(await database.placementResults.toCollection().first()).toMatchObject({ squats60s: null, plankSec: null })
+  })
+
+  it('all types writes no selection row, and reads as all types', async () => {
+    const database = freshDb()
+    await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now }, database)
+    expect(await database.userExerciseTypes.count()).toBe(0)
+    expect((await getSavedProgram(database))?.exerciseTypes).toEqual(ALL_TYPES)
+  })
+
+  it('a fresh default onboarding over an earlier selection replaces it with all types, never a delete', async () => {
+    const database = freshDb()
+    const results = { pushUpsMax: null, squats60s: null, plankSec: null }
+    await saveOnboarding({ results, assignment: assignProgram(results, catalog, ['pull']), now, types: ['pull'] }, database)
+    await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now }, database)
+    expect(await database.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ALL_TYPES }])
   })
 })

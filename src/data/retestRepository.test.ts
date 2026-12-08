@@ -9,7 +9,9 @@ import {
   RetestBlockedError,
   saveRetest,
 } from './retestRepository'
+import { StaleSelectionError } from './exerciseTypesRepository'
 import { startSession } from './workoutRepository'
+import type { ExerciseType } from '../domain/exerciseTypes'
 import { assignProgram, type PlacementResults } from '../domain/placement'
 
 const opened: PlainFitDb[] = []
@@ -38,14 +40,16 @@ async function onboard(results: PlacementResults = P1) {
 const levelMap = async (database: PlainFitDb) =>
   Object.fromEntries((await database.userChainLevels.toArray()).map((l) => [l.chain, l]))
 
-describe('saveRetest after a sync merge (auth plan)', () => {
-  it("compares with the current program's newest test, not another device's newer one", async () => {
+describe('saveRetest after a sync merge', () => {
+  // Exercise types spec AC25 changed this: "was" is each test's latest earlier
+  // result, whichever device took it (it used to be the current program's newest test).
+  it("compares with each test's latest result, another device's included", async () => {
     const database = await onboard()
     await database.placementResults.add({
       id: crypto.randomUUID(), pushUpsMax: 10, squats60s: 35, plankSec: 60, takenAt: day(12, 2).toISOString(),
     })
     await saveRetest({ results: { pushUpsMax: 14, squats60s: 18, plankSec: 30 }, now: day(12, 3) }, database)
-    expect((await getLatestRetest(database))?.previous).toEqual(P1)
+    expect((await getLatestRetest(database))?.previous).toEqual({ pushUpsMax: 10, squats60s: 35, plankSec: 60 })
   })
 })
 
@@ -170,3 +174,44 @@ describe('getRetestDue and dismissRetestPrompt (retest spec AC1, AC16)', () => {
     expect(await getRetestDue(day(1, 26, 2027), database)).toBe(true)
   })
 })
+
+describe('saveRetest with an exercise types selection (exercise types spec AC23, AC25)', () => {
+  it('uses only the tests of the selected types, and "was" is each test\'s latest result', async () => {
+    const database = freshDb()
+    const first = { pushUpsMax: 3, squats60s: null, plankSec: 25 }
+    const types = ['push', 'plank', 'pull'] as const
+    await saveOnboarding({ results: first, assignment: assignProgram(first, catalog, [...types]), now: assigned, types: [...types] }, database)
+    await saveRetest({ results: { pushUpsMax: 14, squats60s: null, plankSec: 35 }, now: day(12, 30) }, database)
+
+    const retest = await getLatestRetest(database)
+    expect(retest?.previous).toEqual({ pushUpsMax: 3, squats60s: null, plankSec: 25 })
+    expect(retest?.toProgram.slug).toBe('intermediate_3x')
+    expect((await database.userChainLevels.get('squat'))).toBeUndefined()
+  })
+})
+
+describe('saveRetest refuses results that do not match the selection (exercise types spec AC23)', () => {
+  const onboardOn = async (types: ExerciseType[], results: PlacementResults) => {
+    const database = freshDb()
+    await saveOnboarding({ results, assignment: assignProgram(results, catalog, types), now: assigned, types }, database)
+    return database
+  }
+
+  it.each([
+    ['no result at all', { pushUpsMax: null, squats60s: null, plankSec: null }],
+    ['a test for an unselected type', { pushUpsMax: 14, squats60s: 30, plankSec: 35 }],
+    ['a selected test missing', { pushUpsMax: 14, squats60s: null, plankSec: null }],
+  ])('%s: throws and saves nothing', async (_name, results) => {
+    const database = await onboardOn(['push', 'plank'], { pushUpsMax: 3, squats60s: null, plankSec: 25 })
+    const rows = await database.placementResults.count()
+    await expect(saveRetest({ results, now: day(12, 30) }, database)).rejects.toBeInstanceOf(StaleSelectionError)
+    expect(await database.placementResults.count()).toBe(rows)
+  })
+
+  it('no tested type selected: throws', async () => {
+    const none = { pushUpsMax: null, squats60s: null, plankSec: null }
+    const database = await onboardOn(['pull'], none)
+    await expect(saveRetest({ results: none, now: day(12, 30) }, database)).rejects.toBeInstanceOf(StaleSelectionError)
+  })
+})
+

@@ -23,7 +23,8 @@ export function RetestIntroScreen() {
       Resume workout
     </Button>
   ) : (
-    <Button onClick={() => navigate('/retest/push-ups')}>Start retest</Button>
+    // The first of the selected tests (exercise types spec AC23).
+    <Button onClick={() => navigate(`/retest/${data?.tests[0] ?? 'push-ups'}`)}>Start retest</Button>
   )
 
   return (
@@ -32,7 +33,9 @@ export function RetestIntroScreen() {
       <p className={styles.text}>
         {blocked
           ? 'Finish or end your workout first. Then you can retake the test.'
-          : 'The same three tests as when you started: push-ups, squats in 60 seconds and a plank hold.'}
+          : (data?.tests.length ?? 3) === 3
+            ? 'The same three tests as when you started: push-ups, squats in 60 seconds and a plank hold.'
+            : `Tests for the exercise types you train: ${data?.testsText}.`}
       </p>
     </Screen>
   )

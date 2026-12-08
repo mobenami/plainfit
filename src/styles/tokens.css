@@ -40,6 +40,7 @@
   --tap-target-min: 3rem; /* 48px: usable mid-workout */
   --switch-width: 3rem;
   --switch-thumb: 1.25rem;
+  --checkbox-size: 1.5rem;
 
   /* Layout */
   --content-max-width: 32rem;

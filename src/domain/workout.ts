@@ -38,8 +38,6 @@ export type WorkoutStep =
   | { kind: 'rating'; position: number }
   | { kind: 'done' }
 
-const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position
-
 /**
  * The first thing still to do: the first set not yet logged, or the rating of
  * a slot whose sets are all logged but unrated. Skipped slots are passed over.
@@ -51,7 +49,8 @@ export function currentStep(
   sets: LoggedSet[],
   skipped: number[],
 ): WorkoutStep {
-  for (const entry of plan.toSorted(byPosition)) {
+  // The plan's order is the workout order (exercise types plan, decision 3).
+  for (const entry of plan) {
     if (skipped.includes(entry.position)) continue
     const slotSets = sets.filter((s) => s.slotPosition === entry.position)
     if (slotSets.length < entry.sets) {
@@ -62,9 +61,10 @@ export function currentStep(
   return { kind: 'done' }
 }
 
-/** Whether `position` is the last slot of the plan that is not skipped. */
+/** Whether `position` is the last slot of the plan (in plan order) that is not skipped. */
 export function isLastSlot(plan: SessionPlanEntry[], skipped: number[], position: number): boolean {
-  const remaining = plan.filter((e) => !skipped.includes(e.position) && e.position > position)
+  const index = plan.findIndex((e) => e.position === position)
+  const remaining = plan.slice(index + 1).filter((e) => !skipped.includes(e.position))
   return remaining.length === 0
 }
 
@@ -85,12 +85,12 @@ export interface SummaryLine {
 }
 
 /**
- * One line per exercise with logged sets, in slot order and then in the order
+ * One line per exercise with logged sets, in plan (workout) order and then in the order
  * logged. A slot changed with "Too hard / pain" gives one line per variant.
  */
 export function summaryLines(plan: SessionPlanEntry[], sets: LoggedSet[]): SummaryLine[] {
   const lines: SummaryLine[] = []
-  for (const entry of plan.toSorted(byPosition)) {
+  for (const entry of plan) {
     const slotSets = sets
       .filter((s) => s.slotPosition === entry.position)
       .toSorted((a, b) => a.setNumber - b.setNumber)

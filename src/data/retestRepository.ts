@@ -4,8 +4,10 @@
 import { catalog } from './catalog'
 import type { Program } from './catalog/types'
 import { db as defaultDb, type PlacementResultRow, type PlainFitDb, type RetestRecord } from './db'
-import { currentPlacement, type PlacementResults } from '../domain/placement'
-import { applyRetest, retestDue } from '../domain/retest'
+import { RESULT_FOR_STEP, selectionIn, StaleSelectionError } from './exerciseTypesRepository'
+import { ALL_STEPS, testsFor } from '../domain/exerciseTypes'
+import type { PlacementResults } from '../domain/placement'
+import { applyRetest, latestResults, retestDue } from '../domain/retest'
 
 /** A workout is in progress, so the retest wasn't saved (retest spec AC6). */
 export class RetestBlockedError extends Error {
@@ -31,26 +33,41 @@ export async function saveRetest(
   const at = input.now.toISOString()
   await database.transaction(
     'rw',
-    [database.workoutSessions, database.placementResults, database.userPrograms, database.userChainLevels],
+    [
+      database.workoutSessions,
+      database.placementResults,
+      database.userPrograms,
+      database.userChainLevels,
+      database.userExerciseTypes,
+    ],
     async () => {
       if ((await database.workoutSessions.where('status').equals('active').count()) > 0) {
         throw new RetestBlockedError()
       }
       const program = await database.userPrograms.toCollection().first()
       if (!program) throw new Error('No program to retest')
-      // "was" is the current program's newest test (auth plan: placement after a merge).
-      const latest = currentPlacement(await database.placementResults.toArray(), program.programSlug, catalog)
-      if (!latest) throw new Error('Saved program has no placement result')
+      const placements = await database.placementResults.toArray()
+      if (placements.length === 0) throw new Error('Saved program has no placement result')
       const levels = await database.userChainLevels.toArray()
+      // Exactly the selected types' tests (exercise types spec AC23). A form
+      // from before a selection change (another tab, or a sync) is refused.
+      const types = await selectionIn(database)
+      const tests = testsFor(types)
+      if (tests.length === 0) throw new StaleSelectionError()
+      for (const step of ALL_STEPS) {
+        if ((input.results[RESULT_FOR_STEP[step]] !== null) !== tests.includes(step)) throw new StaleSelectionError()
+      }
 
       const outcome = applyRetest({
         results: input.results,
         programSlug: program.programSlug,
         levels: levels.map(({ chain, level }) => ({ chain, level })),
         catalog,
+        types,
       })
       const retest: RetestRecord = {
-        previous: resultsOf(latest),
+        // Each test's latest earlier result (exercise types spec AC25).
+        previous: latestResults(placements),
         fromProgramSlug: program.programSlug,
         toProgramSlug: outcome.programSlug,
         raised: outcome.raised,

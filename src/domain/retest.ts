@@ -2,7 +2,15 @@
 // Rules: specs/features/20261203-1627-placement-retest.md (AC1, AC7-AC11).
 
 import type { Catalog, ProgramLevel } from '../data/catalog/types'
-import { assignProgram, placementLevel, programLevelFor, type ChainLevel, type PlacementResults } from './placement'
+import { ALL_TYPES, programChains, type ExerciseType } from './exerciseTypes'
+import {
+  assignProgram,
+  placementLevel,
+  programLevelFor,
+  type ChainLevel,
+  type PlacementRecord,
+  type PlacementResults,
+} from './placement'
 import { programWeek } from './progression'
 
 const PROGRAM_RANK: Record<ProgramLevel, number> = { beginner: 0, intermediate: 1, advanced: 2 }
@@ -23,18 +31,9 @@ export interface RetestOutcome {
   raised: RaisedChain[]
 }
 
-/** A program's chains in slot order: Workout A's slots, then Workout B's. */
-function programChains(programSlug: string, catalog: Catalog): string[] {
-  const chains: string[] = []
-  const slots = catalog.programSlots
-    .filter((s) => s.programSlug === programSlug)
-    .toSorted((a, b) => a.dayCode.localeCompare(b.dayCode) || a.position - b.position)
-  for (const slot of slots) if (!chains.includes(slot.chain)) chains.push(slot.chain)
-  return chains
-}
-
 /**
- * AC7-AC9. The program moves only up. Without a move, push, squat and plank
+ * AC7-AC9 (exercise types spec AC23: tests taken and selected chains only).
+ * The program moves only up. Without a move, push, squat and plank
  * take the higher of their level and the new placement level. With a move,
  * every chain of the new program takes the higher of its level and its
  * starting level there. Levels never drop.
@@ -44,8 +43,10 @@ export function applyRetest(input: {
   programSlug: string
   levels: ChainLevel[]
   catalog: Catalog
+  types?: readonly ExerciseType[]
 }): RetestOutcome {
   const { results, catalog } = input
+  const types = input.types ?? ALL_TYPES
   const current = catalog.programs.find((p) => p.slug === input.programSlug)
   if (!current) throw new Error(`Program ${input.programSlug} is not in the catalog`)
   const levelOf = (chain: string) => input.levels.find((l) => l.chain === chain)?.level
@@ -54,12 +55,12 @@ export function applyRetest(input: {
   const programChanged = PROGRAM_RANK[assigned] > PROGRAM_RANK[current.level]
 
   const candidates: ChainLevel[] = programChanged
-    ? assignProgram(results, catalog).chainLevels
-    : programChains(current.slug, catalog).flatMap((chain) => {
+    ? assignProgram(results, catalog, types).chainLevels
+    : programChains(current.slug, types, catalog).flatMap((chain) => {
         const level = placementLevel(chain, results, catalog.placementRules)
         return level === null ? [] : [{ chain, level }]
       })
-  const programSlug = programChanged ? assignProgram(results, catalog).programSlug : current.slug
+  const programSlug = programChanged ? assignProgram(results, catalog, types).programSlug : current.slug
 
   const levels: ChainLevel[] = []
   const raised: RaisedChain[] = []
@@ -74,7 +75,7 @@ export function applyRetest(input: {
       levels.push({ chain: candidate.chain, level })
     }
   }
-  const order = programChains(programSlug, catalog)
+  const order = programChains(programSlug, types, catalog)
   raised.sort((a, b) => order.indexOf(a.chain) - order.indexOf(b.chain))
   return { programSlug, programChanged, levels, raised }
 }
@@ -90,4 +91,15 @@ export function retestDue(input: { startedAt: Date; lastActedAt: Date | null; no
   if (mark < RETEST_EVERY_WEEKS) return false
   if (input.lastActedAt === null) return true
   return programWeek(input.startedAt, input.lastActedAt) < mark
+}
+
+/**
+ * Exercise types spec AC25: each test's latest result among `rows` (the tests
+ * before a retest), or null if that test was never taken. Tests for added
+ * types count.
+ */
+export function latestResults(rows: readonly PlacementRecord[]): PlacementResults {
+  const newestFirst = rows.toSorted((a, b) => b.takenAt.localeCompare(a.takenAt))
+  const latest = (field: keyof PlacementResults) => newestFirst.find((r) => r[field] !== null)?.[field] ?? null
+  return { pushUpsMax: latest('pushUpsMax'), squats60s: latest('squats60s'), plankSec: latest('plankSec') }
 }

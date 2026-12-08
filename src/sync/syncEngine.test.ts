@@ -6,6 +6,8 @@ import { getHistory } from '../data/historyRepository'
 import { getSavedProgram, saveOnboarding } from '../data/onboardingRepository'
 import { countPendingChanges, getSyncState } from '../data/syncRepository'
 import { endSession, getActiveSession, logSet, startSession } from '../data/workoutRepository'
+import { getExerciseTypes, saveExerciseTypes } from '../data/exerciseTypesRepository'
+import { ALL_TYPES } from '../domain/exerciseTypes'
 import { assignProgram, type PlacementResults } from '../domain/placement'
 import { FakeServer } from '../test/fakeServer'
 import { DownloadFailedError } from './remote'
@@ -392,3 +394,94 @@ describe('failures, sign-out and a deleted account (AC22, AC24, AC25, AC27)', ()
     expect(getSyncStatus().state).toBe('failed')
   })
 })
+
+describe('exercise types selection sync (exercise types spec AC29)', () => {
+  const NONE: PlacementResults = { pushUpsMax: null, squats60s: null, plankSec: null }
+  const WITHOUT_PUSH = ALL_TYPES.filter((t) => t !== 'push')
+
+  it('a selection change shows on the other device, and a later workout there does not undo it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P2, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+
+    // A drops Push at 09:00; B, not yet synced, ends a workout at 10:00 (a later program write).
+    vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
+    vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
+    await playWorkout(b.db, '2026-12-03T10:00:00.000Z')
+
+    await a.engine.sync()
+    await b.engine.sync()
+    await a.engine.sync()
+    for (const d of [a, b]) {
+      expect(await getExerciseTypes(d.db)).toEqual(WITHOUT_PUSH)
+      expect((await getSavedProgram(d.db))?.nextDayCode).toBe('B')
+    }
+    // B's next workout follows the synced selection.
+    await startSession(new Date('2026-12-04T09:00:00.000Z'), b.db)
+    expect((await getActiveSession(b.db))?.session.plan.some((e) => e.chain === 'push')).toBe(false)
+  })
+
+  it("the later of two devices' selection changes wins", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P2, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+
+    vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
+    vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
+    await saveExerciseTypes({ types: ['squat', 'plank'], tests: [], results: NONE, now: new Date() }, b.db)
+
+    await b.engine.sync()
+    await a.engine.sync()
+    await b.engine.sync()
+    for (const d of [a, b]) expect(await getExerciseTypes(d.db)).toEqual(['squat', 'plank'])
+  })
+
+  it("first sign-in onto an account without a program uploads the device's selection", async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await saveOnboarding(
+      { results: NONE, assignment: assignProgram(NONE, catalog, ['pull']), now: new Date('2026-12-02T08:00:00.000Z'), types: ['pull'] },
+      a.db,
+    )
+    await a.engine.syncAfterSignIn(USER)
+    expect(server.rows(USER, 'userExerciseTypes')).toEqual([
+      expect.objectContaining({ row: { types: ['pull'] } }),
+    ])
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+    expect(await getExerciseTypes(b.db)).toEqual(['pull'])
+  })
+
+  it("first sign-in with both sides holding a program: the account's selection wins, a guest's is dropped", async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+
+    const b = device(server)
+    await saveOnboarding(
+      { results: { pushUpsMax: null, squats60s: null, plankSec: null }, assignment: assignProgram(NONE, catalog, ['pull']), now: new Date('2026-12-02T08:00:00.000Z'), types: ['pull'] },
+      b.db,
+    )
+    await b.engine.syncAfterSignIn(USER)
+    expect(await getExerciseTypes(b.db)).toEqual(ALL_TYPES)
+    expect(server.rows(USER, 'userExerciseTypes')).toEqual([])
+  })
+})
+

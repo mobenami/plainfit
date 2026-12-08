@@ -1,5 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AccountScreen } from '../screens/AccountScreen'
+import { ExerciseTypesScreen } from '../screens/ExerciseTypesScreen'
+import { EXERCISES_SAVE_ERROR } from '../screens/placement/types'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { HistoryWorkoutScreen } from '../screens/HistoryWorkoutScreen'
 import { HomeScreen } from '../screens/HomeScreen'
@@ -13,15 +15,18 @@ import { SquatsScreen } from '../screens/SquatsScreen'
 import { WorkoutScreen } from '../screens/WorkoutScreen'
 import { WorkoutSummaryScreen } from '../screens/WorkoutSummaryScreen'
 import { accountAction, accountLoader } from './accountRoute'
+import { exercisesAction, exercisesLoader } from './exercisesRoute'
+import { ExercisesLayout } from './ExercisesLayout'
 import { historyLoader, historyWorkoutLoader } from './historyRoute'
-import { homeAction, homeLoader, plankAction, requireNoProgramLoader, resultLoader } from './loaders'
+import { homeAction, homeLoader, onboardingAction, requireNoProgramLoader, resultLoader } from './loaders'
 import { OnboardingLayout } from './OnboardingLayout'
+import { RetestLayout } from './RetestLayout'
 import {
   retestAction,
   retestLoader,
-  retestPlankShouldRevalidate,
   retestResultLoader,
   retestStepLoader,
+  retestStepShouldRevalidate,
 } from './retestRoute'
 import { RouteError } from './RouteError'
 import { summaryLoader, workoutAction, workoutLoader } from './workoutRoute'
@@ -43,20 +48,58 @@ export const routes: RouteObject[] = [
       { path: '/retest/result', loader: retestResultLoader, element: <RetestResultScreen /> },
       {
         // The retest reuses onboarding's steps and in-memory draft (retest spec AC4).
+        // Any step can be the last one and submit (exercise types plan, decision 7).
         id: 'retest',
         path: '/retest',
         loader: retestLoader,
-        element: <OnboardingLayout />,
+        element: <RetestLayout />,
         children: [
           { index: true, element: <RetestIntroScreen /> },
-          { path: 'push-ups', loader: retestStepLoader, element: <PushUpsScreen basePath="/retest" /> },
-          { path: 'squats', loader: retestStepLoader, element: <SquatsScreen basePath="/retest" /> },
+          {
+            path: 'push-ups',
+            loader: retestStepLoader,
+            action: retestAction,
+            shouldRevalidate: retestStepShouldRevalidate,
+            element: <PushUpsScreen basePath="/retest" submitLabel="See my results" />,
+          },
+          {
+            path: 'squats',
+            loader: retestStepLoader,
+            action: retestAction,
+            shouldRevalidate: retestStepShouldRevalidate,
+            element: <SquatsScreen basePath="/retest" submitLabel="See my results" />,
+          },
           {
             path: 'plank',
             loader: retestStepLoader,
             action: retestAction,
-            shouldRevalidate: retestPlankShouldRevalidate,
+            shouldRevalidate: retestStepShouldRevalidate,
             element: <PlankScreen basePath="/retest" submitLabel="See my results" />,
+          },
+        ],
+      },
+      {
+        // Change exercise types later (exercise types spec AC15-AC20).
+        id: 'exercises',
+        path: '/exercises',
+        loader: exercisesLoader,
+        element: <ExercisesLayout />,
+        children: [
+          { index: true, action: exercisesAction, element: <ExerciseTypesScreen mode="settings" /> },
+          {
+            path: 'push-ups',
+            action: exercisesAction,
+            element: <PushUpsScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
+          },
+          {
+            path: 'squats',
+            action: exercisesAction,
+            element: <SquatsScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
+          },
+          {
+            path: 'plank',
+            action: exercisesAction,
+            element: <PlankScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
           },
         ],
       },
@@ -65,12 +108,13 @@ export const routes: RouteObject[] = [
         id: 'onboarding',
         path: '/onboarding',
         loader: requireNoProgramLoader,
-        element: <OnboardingLayout />,
+        element: <OnboardingLayout selectionPath="/onboarding/exercises" />,
         children: [
           { index: true, element: <OnboardingIntroScreen /> },
-          { path: 'push-ups', element: <PushUpsScreen /> },
-          { path: 'squats', element: <SquatsScreen /> },
-          { path: 'plank', action: plankAction, element: <PlankScreen /> },
+          { path: 'exercises', action: onboardingAction, element: <ExerciseTypesScreen mode="onboarding" /> },
+          { path: 'push-ups', action: onboardingAction, element: <PushUpsScreen /> },
+          { path: 'squats', action: onboardingAction, element: <SquatsScreen /> },
+          { path: 'plank', action: onboardingAction, element: <PlankScreen /> },
         ],
       },
     ],

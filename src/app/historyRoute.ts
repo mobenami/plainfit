@@ -3,6 +3,7 @@ import { catalog } from '../data/catalog'
 import { getEndedSession, getHistory } from '../data/historyRepository'
 import { getSavedProgram } from '../data/onboardingRepository'
 import type { LevelChange } from '../domain/workout'
+import { testsFor } from '../domain/exerciseTypes'
 import { formatWorkoutDate, progressSeries, type ChainSeries } from '../domain/history'
 import { dayLabel } from '../domain/program'
 import { formatSummaryLines } from '../domain/workout'
@@ -13,6 +14,8 @@ export interface HistoryData {
   series: ChainSeries[]
   /** AC12: every ended workout, newest first. */
   workouts: { id: string; title: string }[]
+  /** Exercise types spec AC26: a retest has tests to run. */
+  canRetest: boolean
 }
 
 /** `/history` (history spec AC12-AC13, AC15-AC17, AC20). */
@@ -38,6 +41,7 @@ export async function historyLoader(): Promise<HistoryData | Response> {
   return {
     series: progressSeries({ sessions, programSlug: saved.program.slug, catalog, now }),
     workouts: ended.map(({ session }) => ({ id: session.id, title: workoutTitle(session, now) })),
+    canRetest: testsFor(saved.exerciseTypes).length > 0,
   }
 }
 

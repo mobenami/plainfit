@@ -30,13 +30,31 @@ const cases: { name: string; record: SyncRecord; written: Record<string, unknown
         retest: { previous: { pushUpsMax: 3, squats60s: 15, plankSec: 25 }, fromProgramSlug: 'beginner_3x', toProgramSlug: 'beginner_3x', raised: [] } },
     },
     written: { user_id: USER, modified_at: T, deleted: false, id: 'p1', push_ups_max: 14, squats_60s: 18, plank_sec: 30, taken_at: T,
-      retest: { previous: { pushUpsMax: 3, squats60s: 15, plankSec: 25 }, fromProgramSlug: 'beginner_3x', toProgramSlug: 'beginner_3x', raised: [] } },
+      added_type: false, retest: { previous: { pushUpsMax: 3, squats60s: 15, plankSec: 25 }, fromProgramSlug: 'beginner_3x', toProgramSlug: 'beginner_3x', raised: [] } },
     returned: { taken_at: '2026-12-01T08:00:00+00:00', modified_at: '2026-12-01T08:00:00+00:00' },
   },
   {
     name: 'placement result (onboarding, no retest)',
     record: { table: 'placementResults', key: 'p0', modifiedAt: T, row: { id: 'p0', pushUpsMax: 3, squats60s: 15, plankSec: 25, takenAt: T } },
-    written: { user_id: USER, modified_at: T, deleted: false, id: 'p0', push_ups_max: 3, squats_60s: 15, plank_sec: 25, taken_at: T, retest: null },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'p0', push_ups_max: 3, squats_60s: 15, plank_sec: 25, taken_at: T, retest: null,
+      added_type: false },
+    returned: {},
+  },
+  {
+    // Exercise types spec AC3, AC17: a test covering only push-ups, for a type added later.
+    name: 'placement result (added type, one test)',
+    record: {
+      table: 'placementResults', key: 'p2', modifiedAt: T,
+      row: { id: 'p2', pushUpsMax: 12, squats60s: null, plankSec: null, takenAt: T, addedType: true },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'p2', push_ups_max: 12, squats_60s: null, plank_sec: null, taken_at: T,
+      retest: null, added_type: true },
+    returned: {},
+  },
+  {
+    name: 'exercise types selection',
+    record: { table: 'userExerciseTypes', key: 'selection', modifiedAt: T, row: { types: ['squat', 'pull', 'finishers'] } },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['squat', 'pull', 'finishers'] },
     returned: {},
   },
   {
@@ -85,7 +103,8 @@ describe('toServer and fromServer', () => {
   })
 
   it.each([
-    ['placementResults', 'p1', { id: 'p1' }],
+    // added_type is not null and the upsert sends missing columns as null.
+    ['placementResults', 'p1', { id: 'p1', added_type: false }],
     ['userChainLevels', 'push', { chain: 'push' }],
     ['workoutSessions', 'w1', { id: 'w1' }],
     ['sets', 's1', { id: 's1' }],
@@ -94,6 +113,24 @@ describe('toServer and fromServer', () => {
     expect(toServer(tombstone, USER)).toEqual({ user_id: USER, modified_at: T, deleted: true, ...keyColumns })
     const back = fromServer(table, { ...keyColumns, user_id: USER, modified_at: T, deleted: true, server_updated_at: T })
     expect(back.record).toEqual(tombstone)
+  })
+
+  it('never writes a selection tombstone (the selection is never deleted)', () => {
+    expect(() => toServer({ table: 'userExerciseTypes', key: 'selection', modifiedAt: T, row: null }, USER)).toThrow()
+  })
+
+  it('reads a pulled selection tombstone as a delete, keyed by the selection key', () => {
+    const back = fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: true, server_updated_at: T, types: null })
+    expect(back.record).toEqual({ table: 'userExerciseTypes', key: 'selection', modifiedAt: T, row: null })
+  })
+
+  it.each([
+    ['an unknown type', ['pull', 'lunges']],
+    ['an empty list', []],
+    ['only Finishers', ['finishers']],
+    ['not a list', 'pull'],
+  ])('rejects a selection with %s', (_name, types) => {
+    expect(() => fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types })).toThrow()
   })
 
   it('never writes a program tombstone', () => {

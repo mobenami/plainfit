@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { catalog } from './catalog'
+import { PlainFitDb } from './db'
+import { getExerciseTypes, saveExerciseTypes, StaleSelectionError } from './exerciseTypesRepository'
+import { saveOnboarding } from './onboardingRepository'
+import { startSession } from './workoutRepository'
+import { ALL_TYPES, type ExerciseType } from '../domain/exerciseTypes'
+import { assignProgram, type PlacementResults } from '../domain/placement'
+
+const opened: PlainFitDb[] = []
+function freshDb(name = `test-${crypto.randomUUID()}`) {
+  const database = new PlainFitDb(name)
+  opened.push(database)
+  return database
+}
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((d) => d.delete()))
+})
+
+const onboardedAt = new Date('2026-12-01T09:00:00.000Z')
+const now = new Date('2026-12-03T09:00:00.000Z')
+const NONE: PlacementResults = { pushUpsMax: null, squats60s: null, plankSec: null }
+const WITHOUT_PUSH = ALL_TYPES.filter((t) => t !== 'push')
+
+/** Intermediate (squats 30, plank 60, and push 10 when Push is selected). */
+async function onboard(types: ExerciseType[] = [...ALL_TYPES]) {
+  const database = freshDb()
+  const results: PlacementResults = {
+    pushUpsMax: types.includes('push') ? 10 : null,
+    squats60s: 30,
+    plankSec: 60,
+  }
+  await saveOnboarding(
+    { results, assignment: assignProgram(results, catalog, types), now: onboardedAt, types },
+    database,
+  )
+  return database
+}
+
+const levelMap = async (database: PlainFitDb) =>
+  Object.fromEntries((await database.userChainLevels.toArray()).map((l) => [l.chain, l.level]))
+
+describe('getExerciseTypes', () => {
+  it('reads all types without a saved selection (exercise types spec AC28)', async () => {
+    expect(await getExerciseTypes(freshDb())).toEqual(ALL_TYPES)
+  })
+})
+
+describe('saveExerciseTypes (exercise types spec AC16-AC20)', () => {
+  it('AC16, AC27: saves without tests; the program, next day and levels stay; it survives a reopen', async () => {
+    const database = await onboard()
+    const programBefore = await database.userPrograms.toCollection().first()
+    const levelsBefore = await levelMap(database)
+
+    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now }, database)
+
+    expect(await database.userPrograms.toCollection().first()).toEqual(programBefore)
+    expect(await levelMap(database)).toEqual(levelsBefore)
+    const reopened = freshDb(database.name)
+    expect(await getExerciseTypes(reopened)).toEqual(WITHOUT_PUSH)
+    // AC29: queued for sync.
+    expect((await reopened.syncOutbox.toArray()).some((e) => e.table === 'userExerciseTypes')).toBe(true)
+  })
+
+  it('AC17: a newly added tested type saves its test and level, and the next workout starts at 65%', async () => {
+    const database = await onboard(WITHOUT_PUSH)
+    expect((await levelMap(database)).push).toBeUndefined()
+
+    await saveExerciseTypes(
+      { types: [...ALL_TYPES], tests: ['push-ups'], results: { ...NONE, pushUpsMax: 14 }, now },
+      database,
+    )
+
+    const added = await database.placementResults.orderBy('takenAt').last()
+    expect(added).toMatchObject({ pushUpsMax: 14, squats60s: null, plankSec: null, addedType: true, takenAt: now.toISOString() })
+    expect(await database.userChainLevels.get('push')).toEqual({ chain: 'push', level: 4, updatedAt: now.toISOString() })
+    expect((await database.userPrograms.toCollection().first())?.programSlug).toBe('intermediate_3x')
+
+    // Workout A starts with Push-up at floor(14 × 65%) = 9, inside 8-12.
+    const sessionId = await startSession(new Date('2026-12-04T09:00:00.000Z'), database)
+    const session = await database.workoutSessions.get(sessionId)
+    expect(session?.plan[0]).toMatchObject({ chain: 'push', exerciseSlug: 'push_up', target: 9 })
+  })
+
+  it('AC18: unchecking keeps the level; checking again restores it with no test', async () => {
+    const database = await onboard()
+    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now }, database)
+    expect((await levelMap(database)).push).toBe(4)
+    const placements = await database.placementResults.count()
+
+    await saveExerciseTypes({ types: [...ALL_TYPES], tests: [], results: NONE, now }, database)
+    expect((await levelMap(database)).push).toBe(4)
+    expect(await database.placementResults.count()).toBe(placements)
+  })
+
+  it('AC19: an untested type the workouts now use gets its default level', async () => {
+    const database = await onboard(['push', 'squat', 'plank', 'pull'])
+    expect((await levelMap(database)).calves).toBeUndefined()
+    await saveExerciseTypes({ types: ['push', 'squat', 'calves', 'pull', 'plank'], tests: [], results: NONE, now }, database)
+    expect((await levelMap(database)).calves).toBe(2)
+  })
+
+  it('AC19: a type the workouts don\'t use gets no level', async () => {
+    // Beginner: Shoulders isn't in its workouts while Pull fills both days.
+    const database = freshDb()
+    const results = { pushUpsMax: null, squats60s: null, plankSec: null }
+    await saveOnboarding(
+      { results, assignment: assignProgram(results, catalog, ['pull']), now: onboardedAt, types: ['pull'] },
+      database,
+    )
+    await saveExerciseTypes({ types: ['shoulder', 'pull'], tests: [], results: NONE, now }, database)
+    expect(await levelMap(database)).toEqual({ pull: 1 })
+  })
+
+  it.each([
+    ['a missing test for a new tested type', WITHOUT_PUSH, [...ALL_TYPES], [], NONE],
+    ['a test for a type that already has a level', ALL_TYPES, [...ALL_TYPES], ['push-ups'], { ...NONE, pushUpsMax: 20 }],
+    ['a result without its test', ALL_TYPES, [...ALL_TYPES], [], { ...NONE, squats60s: 40 }],
+  ] as const)('AC18, AC20: a stale form (%s) throws and writes nothing', async (_name, before, types, tests, results) => {
+    const database = await onboard([...before])
+    const levels = await levelMap(database)
+    const outboxBefore = await database.syncOutbox.count()
+    await expect(
+      saveExerciseTypes({ types: [...types], tests: [...tests], results, now }, database),
+    ).rejects.toBeInstanceOf(StaleSelectionError)
+    expect(await levelMap(database)).toEqual(levels)
+    expect(await database.syncOutbox.count()).toBe(outboxBefore)
+    expect(await getExerciseTypes(database)).toEqual(before.length === ALL_TYPES.length ? ALL_TYPES : before)
+  })
+
+  it('AC2: refuses a selection with only Finishers', async () => {
+    const database = await onboard()
+    await expect(
+      saveExerciseTypes({ types: ['finishers'], tests: [], results: NONE, now }, database),
+    ).rejects.toThrow()
+  })
+
+  it('throws without a program', async () => {
+    await expect(
+      saveExerciseTypes({ types: ['pull'], tests: [], results: NONE, now }, freshDb()),
+    ).rejects.toThrow()
+  })
+})

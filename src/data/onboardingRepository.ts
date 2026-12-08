@@ -1,6 +1,8 @@
 import type { Program } from './catalog/types'
 import { catalog } from './catalog'
-import { db as defaultDb, type PlainFitDb } from './db'
+import { db as defaultDb, SELECTION_ROW_KEY, type PlainFitDb } from './db'
+import { selectionIn } from './exerciseTypesRepository'
+import { ALL_TYPES, isAllTypes, normalizeSelection, type ExerciseType } from '../domain/exerciseTypes'
 import { currentPlacement, type Assignment, type ChainLevel, type PlacementResults } from '../domain/placement'
 
 export interface SavedProgram {
@@ -10,21 +12,27 @@ export interface SavedProgram {
   nextDayCode: string
   /** When the program was assigned: week 1 of its program weeks. */
   startedAt: string
+  /** The selected exercise types; all ten without a saved selection (exercise types spec AC28). */
+  exerciseTypes: ExerciseType[]
 }
 
 /**
  * Saves a finished placement test and its assignment in one transaction:
- * the placement result, the assigned program (replacing any earlier one) and
- * one level per chain of that program. Either all of it is written or none.
+ * the placement result, the assigned program (replacing any earlier one), one
+ * level per chain of that program and the selection. Either all of it is
+ * written or none. All types writes no selection row, unless one exists:
+ * then it is replaced with all types, never deleted (exercise types plan,
+ * decision 1).
  */
 export async function saveOnboarding(
-  input: { results: PlacementResults; assignment: Assignment; now: Date },
+  input: { results: PlacementResults; assignment: Assignment; now: Date; types?: ExerciseType[] },
   database: PlainFitDb = defaultDb,
 ): Promise<void> {
   const at = input.now.toISOString()
+  const types = normalizeSelection(input.types ?? ALL_TYPES)
   await database.transaction(
     'rw',
-    [database.placementResults, database.userPrograms, database.userChainLevels],
+    [database.placementResults, database.userPrograms, database.userChainLevels, database.userExerciseTypes],
     async () => {
       await database.placementResults.add({
         id: crypto.randomUUID(),
@@ -42,6 +50,10 @@ export async function saveOnboarding(
       await database.userChainLevels.bulkAdd(
         input.assignment.chainLevels.map((c) => ({ ...c, updatedAt: at })),
       )
+      const existing = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
+      if (!isAllTypes(types) || existing) {
+        await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types })
+      }
     },
   )
 }
@@ -52,7 +64,7 @@ export async function getSavedProgram(
 ): Promise<SavedProgram | null> {
   return database.transaction(
     'r',
-    [database.placementResults, database.userPrograms, database.userChainLevels],
+    [database.placementResults, database.userPrograms, database.userChainLevels, database.userExerciseTypes],
     async () => {
       const userProgram = await database.userPrograms.toCollection().first()
       if (!userProgram) return null
@@ -76,6 +88,7 @@ export async function getSavedProgram(
         chainLevels: levels.map(({ chain, level }) => ({ chain, level })),
         nextDayCode: userProgram.nextDayCode,
         startedAt: userProgram.startedAt,
+        exerciseTypes: await selectionIn(database),
       }
     },
   )

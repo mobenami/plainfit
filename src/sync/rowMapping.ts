@@ -5,7 +5,8 @@
 
 import type { SyncCursor, SyncedTable } from '../data/db'
 import type { SyncRecord, SyncRowByTable } from '../data/syncRepository'
-import { PROGRAM_KEY } from '../data/syncRepository'
+import { PROGRAM_KEY, SELECTION_KEY } from '../data/syncRepository'
+import { isExerciseType, isValidSelection, type ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
 
 export const SERVER_TABLE: Record<SyncedTable, string> = {
@@ -14,6 +15,7 @@ export const SERVER_TABLE: Record<SyncedTable, string> = {
   userChainLevels: 'user_chain_levels',
   workoutSessions: 'workout_sessions',
   sets: 'sets',
+  userExerciseTypes: 'user_exercise_types',
 }
 
 /** The column the pull orders by after server time, and the upsert's conflict target. */
@@ -23,6 +25,7 @@ export const SERVER_KEY: Record<SyncedTable, { column: string; onConflict: strin
   userChainLevels: { column: 'chain', onConflict: 'user_id,chain' },
   workoutSessions: { column: 'id', onConflict: 'id' },
   sets: { column: 'id', onConflict: 'id' },
+  userExerciseTypes: { column: 'user_id', onConflict: 'user_id' },
 }
 
 /** A row as PostgREST returns it. Values are checked as they're read. */
@@ -45,6 +48,9 @@ const num = (row: ServerRow, column: string): number => {
   if (typeof value !== 'number') throw new Error(`Column ${column} is not a number`)
   return value
 }
+/** A nullable int column: an untaken placement test (exercise types spec AC3). */
+const optionalNum = (row: ServerRow, column: string): number | null =>
+  row[column] === null || row[column] === undefined ? null : num(row, column)
 const time = (row: ServerRow, column: string) => normalizeTime(str(row, column))
 const optionalTime = (row: ServerRow, column: string): string | null =>
   row[column] === null || row[column] === undefined ? null : time(row, column)
@@ -63,6 +69,16 @@ function arrayOf<T>(row: ServerRow, column: string, isItem: (item: unknown) => b
   return value as T[]
 }
 
+/** The selection's types, checked at the boundary: a non-empty array of known ids. */
+function typesOf(row: ServerRow): ExerciseType[] {
+  const value = row.types
+  // The server checks known ids only; at least one type besides Finishers is checked here.
+  if (!Array.isArray(value) || !value.every(isExerciseType) || !isValidSelection(value)) {
+    throw new Error('Column types has an unexpected shape')
+  }
+  return value
+}
+
 function retestOf(value: unknown): NonNullable<SyncRowByTable['placementResults']['retest']> {
   if (
     !isObject(value) || !isObject(value.previous) || typeof value.fromProgramSlug !== 'string' ||
@@ -77,6 +93,7 @@ function retestOf(value: unknown): NonNullable<SyncRowByTable['placementResults'
 /** The record's key in local terms. */
 function keyOf(table: SyncedTable, row: ServerRow): string {
   if (table === 'userPrograms') return PROGRAM_KEY
+  if (table === 'userExerciseTypes') return SELECTION_KEY
   return str(row, SERVER_KEY[table].column)
 }
 
@@ -86,12 +103,13 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
     case 'placementResults': {
       const local: SyncRowByTable['placementResults'] = {
         id: str(row, 'id'),
-        pushUpsMax: num(row, 'push_ups_max'),
-        squats60s: num(row, 'squats_60s'),
-        plankSec: num(row, 'plank_sec'),
+        pushUpsMax: optionalNum(row, 'push_ups_max'),
+        squats60s: optionalNum(row, 'squats_60s'),
+        plankSec: optionalNum(row, 'plank_sec'),
         takenAt: time(row, 'taken_at'),
       }
       if (row.retest) local.retest = retestOf(row.retest)
+      if (row.added_type === true) local.addedType = true
       return local
     }
     case 'userPrograms': {
@@ -134,6 +152,8 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         rating: (row.rating ?? null) as Rating | null,
         createdAt: time(row, 'created_at'),
       }
+    case 'userExerciseTypes':
+      return { types: typesOf(row) }
   }
 }
 
@@ -157,10 +177,12 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
   switch (record.table) {
     case 'placementResults': {
       const r = record.row
-      if (!r) return { ...base, id: record.key }
+      // added_type is not null: the upsert sends missing columns as null, so a
+      // tombstone carries it too.
+      if (!r) return { ...base, id: record.key, added_type: false }
       return {
         ...base, id: r.id, push_ups_max: r.pushUpsMax, squats_60s: r.squats60s, plank_sec: r.plankSec,
-        taken_at: r.takenAt, retest: r.retest ?? null,
+        taken_at: r.takenAt, retest: r.retest ?? null, added_type: r.addedType === true,
       }
     }
     case 'userPrograms': {
@@ -191,6 +213,12 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
         ...base, id: r.id, session_id: r.sessionId, slot_position: r.slotPosition, exercise_slug: r.exerciseSlug,
         set_number: r.setNumber, target: r.target, result: r.result, rating: r.rating, created_at: r.createdAt,
       }
+    }
+    case 'userExerciseTypes': {
+      const r = record.row
+      // Never deleted locally (exercise types plan, decision 1), so never a tombstone.
+      if (!r) throw new Error('The exercise types selection is never deleted on the server')
+      return { ...base, types: r.types }
     }
   }
 }

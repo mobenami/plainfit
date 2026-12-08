@@ -7,7 +7,7 @@ import styles from './HistoryScreen.module.css'
 
 /** Past workouts and progress per chain (history spec AC12-AC17). */
 export function HistoryScreen() {
-  const { series, workouts } = useLoaderData<HistoryData>()
+  const { series, workouts, canRetest } = useLoaderData<HistoryData>()
 
   return (
     <Screen>
@@ -40,9 +40,12 @@ export function HistoryScreen() {
           </section>
         </>
       )}
-      <Link to="/retest" className={styles.retestLink}>
-        Retake placement test
-      </Link>
+      {/* Exercise types spec AC26: no tested type selected, nothing to retake. */}
+      {canRetest && (
+        <Link to="/retest" className={styles.retestLink}>
+          Retake placement test
+        </Link>
+      )}
     </Screen>
   )
 }

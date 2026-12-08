@@ -21,11 +21,16 @@ export function PlacementResultScreen() {
           {program.daysPerWeek} days a week · about {program.estMinutes} min
         </p>
       </section>
-      <ul className={styles.results}>
-        <li>Push-ups: {placementResult.pushUpsMax}</li>
-        <li>Squats in 60 s: {placementResult.squats60s}</li>
-        <li>Plank: {placementResult.plankSec} s</li>
-      </ul>
+      {/* Exercise types spec AC9: only the tests taken; none taken, no list. */}
+      {(placementResult.pushUpsMax !== null ||
+        placementResult.squats60s !== null ||
+        placementResult.plankSec !== null) && (
+        <ul className={styles.results}>
+          {placementResult.pushUpsMax !== null && <li>Push-ups: {placementResult.pushUpsMax}</li>}
+          {placementResult.squats60s !== null && <li>Squats in 60 s: {placementResult.squats60s}</li>}
+          {placementResult.plankSec !== null && <li>Plank: {placementResult.plankSec} s</li>}
+        </ul>
+      )}
       <ProgramDays days={days} />
     </Screen>
   )

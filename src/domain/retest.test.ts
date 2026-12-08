@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import { assignProgram, type ChainLevel, type PlacementResults } from './placement'
-import { applyRetest, retestDue } from './retest'
+import { applyRetest, latestResults, retestDue } from './retest'
 
 const P1: PlacementResults = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
 const P2: PlacementResults = { pushUpsMax: 10, squats60s: 35, plankSec: 60 }
@@ -104,5 +104,69 @@ describe('retestDue (retest spec AC1)', () => {
     { name: 'acted in week 6, week 10', last: date(2027, 1, 5), now: date(2027, 2, 2), due: true },
   ])('$name', ({ last, now, due }) => {
     expect(retestDue({ startedAt, lastActedAt: last, now })).toBe(due)
+  })
+})
+
+describe('applyRetest with a selection (exercise types spec AC23)', () => {
+  it('uses the tests taken and leaves unselected chains alone', () => {
+    // Beginner on Push and Pull only: push 14 alone is intermediate, so the program moves up.
+    const outcome = applyRetest({
+      results: { pushUpsMax: 14, squats60s: null, plankSec: null },
+      programSlug: 'beginner_3x',
+      levels: [
+        { chain: 'push', level: 3 },
+        { chain: 'pull', level: 1 },
+        { chain: 'squat', level: 2 },
+      ],
+      catalog,
+      types: ['push', 'pull'],
+    })
+    expect(outcome.programSlug).toBe('intermediate_3x')
+    expect(outcome.levels).toEqual([
+      { chain: 'push', level: 4 },
+      { chain: 'pull', level: 3 },
+    ])
+    expect(outcome.levels.some((l) => l.chain === 'squat')).toBe(false)
+  })
+
+  it('same program: only the selected tested chains can rise', () => {
+    const outcome = applyRetest({
+      results: { pushUpsMax: null, squats60s: 35, plankSec: null },
+      programSlug: 'beginner_3x',
+      levels: [{ chain: 'squat', level: 2 }],
+      catalog,
+      types: ['squat'],
+    })
+    // Squats 35 alone is intermediate: the program moves up, squat to 3.
+    expect(outcome.programSlug).toBe('intermediate_3x')
+    expect(outcome.raised).toEqual([{ chain: 'squat', fromLevel: 2, toLevel: 3 }])
+  })
+
+  it('orders raised chains by the adapted program (Workout A, then B)', () => {
+    // Intermediate with Pull and Shoulders: pull is on A, shoulder only on B.
+    const outcome = applyRetest({
+      results: { pushUpsMax: null, squats60s: null, plankSec: 95 },
+      programSlug: 'intermediate_3x',
+      levels: [
+        { chain: 'pull', level: 1 },
+        { chain: 'shoulder', level: 1 },
+      ],
+      catalog,
+      types: ['shoulder', 'pull'],
+    })
+    expect(outcome.programSlug).toBe('advanced_3x')
+    expect(outcome.raised.map((r) => r.chain)).toEqual(['pull', 'shoulder'])
+  })
+})
+
+describe('latestResults (exercise types spec AC25)', () => {
+  it("takes each test's latest result, from any kind of test, or null if never taken", () => {
+    expect(
+      latestResults([
+        { pushUpsMax: 3, squats60s: null, plankSec: 25, takenAt: '2026-12-01T08:00:00.000Z' },
+        { pushUpsMax: 9, squats60s: null, plankSec: null, takenAt: '2026-12-04T08:00:00.000Z', addedType: true },
+        { pushUpsMax: null, squats60s: null, plankSec: 31, takenAt: '2026-12-02T08:00:00.000Z' },
+      ]),
+    ).toEqual({ pushUpsMax: 9, squats60s: null, plankSec: 31 })
   })
 })

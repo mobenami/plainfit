@@ -23,21 +23,31 @@ A simple bodyweight workout app for training at home. It picks the right exercis
   - `user_chain_levels`: user_id, chain, level, level_updated_at (when the level last changed; progression reads it)
   - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
   - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
-  - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec, taken_at, retest (null for the onboarding test; for a retest: previous results, from and to program, raised chains with old and new level). The retest result screen reads it, so sync must carry it.
+  - The user's selected exercise types (see "Exercise types"), synced like the program (later change wins).
+  - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec (each null for a test not taken), taken_at, retest (null for the onboarding test; for a retest: previous results, from and to program, raised chains with old and new level). The retest result screen reads it, so sync must carry it.
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
 - **Sync:** every user table also has `modified_at` (the client's time of the change; the later change wins per row), `server_updated_at` (the pull cursor) and `deleted` (a tombstone). On the device, an outbox records each local change until it is uploaded.
 
 ## User flow
-1. **Onboarding:** the placement test (max push-ups, squats in 60 s, plank hold). There is no health check (removed 2026-12-03).
-2. **Program assignment** (rules in seed header):
-   - beginner if push < 6 OR squats < 20 OR plank < 30
-   - advanced if push ≥ 25 AND squats ≥ 45 AND plank ≥ 90
+1. **Onboarding:** choose exercise types (see "Exercise types"), then the placement test for the selected types that have one (max push-ups, squats in 60 s, plank hold). There is no health check (removed 2026-12-03).
+2. **Program assignment** (rules in seed header), applied to the tests taken only (decided 2026-12-07):
+   - beginner if any test taken is below its line: push < 6, squats < 20, plank < 30
+   - advanced if every test taken meets its line: push ≥ 25, squats ≥ 45, plank ≥ 90
    - otherwise intermediate
+   - no test taken (none of Push, Squat, Plank selected): beginner
 
-   Starting levels come from `placement_rules`, else the slot's `default_level`.
+   Starting levels come from `placement_rules` for a tested chain, else the slot's `default_level`. Unselected chains get no level.
 3. **Home:** next workout (Day A/B alternating), streak, last session summary.
 4. **Workout player:** one exercise at a time. Shows variant, cues and target; the user logs the result per set. Rest timer between sets (`rest_sec`) with sound + vibration (where supported). Rating per exercise. Keep the screen awake (Wake Lock API). "Too hard / pain" button drops to the previous level.
 5. **History:** past sessions, per-exercise progress chart.
+
+## Exercise types (decided 2026-12-07)
+Spec: `specs/features/20261207-1422-choose-exercise-types.md`.
+- The user picks which exercise types are in their program, one per chain: Push, Shoulders, Squat, Hips (`hinge`), Calves, Pull, Plank, Front core, Side plank, and Finishers (every `is_finisher` chain). All are selected by default and for users from before this rule. At least one type besides Finishers stays selected.
+- The selection is chosen during onboarding and can be changed at any time; a change applies from the next workout and never changes the program.
+- **Adapted workouts:** each day drops the slots of unselected types. If a day is left with no non-finisher slot, every selected non-finisher type is added to it (in type order, before the finisher), copying sets, target range, rest and `default_level` from the same chain's slot on the program's other day, else from the nearest program by level that has that chain (intermediate first; lower before higher).
+- Placement and retests test only the selected tested types (Push, Squat, Plank). Selecting a tested type later that has no level runs just its test, which sets only that chain's starting level and initial target. Unselecting a type keeps its level and history; selecting it again resumes them with no test.
+- An added slot's target history is that same added slot (program, day, chain).
 
 ## Progression logic (pure TS module, unit-tested)
 - **Level per chain, target per slot.** The user has one level per chain, shared by every slot that uses that chain (a level change on Day A also applies on Day B). Each slot has its own target, computed from that slot's own history (same program, day and position) and kept within that slot's [target_min, target_max].
@@ -63,7 +73,7 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 6. Polish: install prompt / iOS install instructions, offline QA, Lighthouse PWA audit.
 
 ## Non-goals (v1)
-Push notifications, HealthKit/Google Fit, native app stores, social features, payments, custom programs.
+Push notifications, HealthKit/Google Fit, native app stores, social features, payments, custom programs (leaving out exercise types is allowed, see "Exercise types"; building programs or picking individual exercises is not).
 
 ## Quality bar
 - TypeScript strict. Progression logic fully unit-tested.

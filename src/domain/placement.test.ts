@@ -147,3 +147,67 @@ describe('currentPlacement and firstPlacementFor (auth plan: placement after a m
     expect(firstPlacementFor(tests, program, catalog)).toEqual(expected)
   })
 })
+
+describe('programLevelFor on the tests taken (exercise types spec AC7)', () => {
+  const p = (pushUpsMax: number | null, squats60s: number | null, plankSec: number | null): PlacementResults => ({
+    pushUpsMax,
+    squats60s,
+    plankSec,
+  })
+  it.each([
+    [p(5, null, null), 'beginner'],
+    [p(6, null, null), 'intermediate'],
+    [p(24, null, null), 'intermediate'],
+    [p(25, null, null), 'advanced'],
+    [p(null, 19, null), 'beginner'],
+    [p(null, 20, null), 'intermediate'],
+    [p(null, 45, null), 'advanced'],
+    [p(null, null, 29), 'beginner'],
+    [p(null, null, 30), 'intermediate'],
+    [p(null, null, 90), 'advanced'],
+    [p(25, null, 90), 'advanced'],
+    [p(25, null, 89), 'intermediate'],
+    [p(24, 45, 90), 'intermediate'],
+    [p(3, 50, 100), 'beginner'],
+    [p(null, null, null), 'beginner'],
+  ] as const)('%o → %s', (results, level) => {
+    expect(programLevelFor(results)).toBe(level)
+  })
+})
+
+describe('placementLevel for a test not taken (exercise types spec AC8)', () => {
+  it('returns null, so the chain gets no placement level', () => {
+    expect(placementLevel('push', { pushUpsMax: null, squats60s: 30, plankSec: 40 }, catalog.placementRules)).toBeNull()
+  })
+})
+
+describe('assignProgram with a selection (exercise types spec AC8)', () => {
+  it('levels only the chains of the adapted workouts', () => {
+    const assignment = assignProgram({ pushUpsMax: 14, squats60s: null, plankSec: 45 }, catalog, ['push', 'plank', 'pull'])
+    expect(assignment.programSlug).toBe('intermediate_3x')
+    expect(Object.fromEntries(assignment.chainLevels.map((c) => [c.chain, c.level]))).toEqual({
+      push: 4,
+      pull: 3,
+      plank: 3,
+    })
+  })
+
+  it('gives an added slot\'s chain the default level it copies', () => {
+    const assignment = assignProgram({ pushUpsMax: null, squats60s: null, plankSec: null }, catalog, ['shoulder'])
+    expect(assignment).toEqual({ programSlug: 'beginner_3x', chainLevels: [{ chain: 'shoulder', level: 1 }] })
+  })
+})
+
+describe('currentPlacement and firstPlacementFor skip tests for added types (exercise types plan)', () => {
+  const onboarding = { pushUpsMax: null, squats60s: 30, plankSec: 45, takenAt: '2026-12-01T08:00:00.000Z' }
+  const added = { pushUpsMax: 14, squats60s: null, plankSec: null, takenAt: '2026-12-05T08:00:00.000Z', addedType: true as const }
+
+  it('currentPlacement ignores the newer added-type test', () => {
+    expect(currentPlacement([onboarding, added], 'intermediate_3x', catalog)).toEqual(onboarding)
+  })
+
+  it('firstPlacementFor never uses an added-type test, even the earliest', () => {
+    const earlyAdded = { ...added, takenAt: '2026-11-01T08:00:00.000Z' }
+    expect(firstPlacementFor([earlyAdded, onboarding], 'intermediate_3x', catalog)).toEqual(onboarding)
+  })
+})

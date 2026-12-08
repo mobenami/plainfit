@@ -6,14 +6,31 @@ import { WorkoutLines } from '../components/WorkoutLines'
 import { unlockAudio } from '../platform/feedback'
 import styles from './HomeScreen.module.css'
 
+/** Exercise types spec AC24: the prompt's body by the number of tests a retest runs. */
+const RETEST_PROMPT: Record<number, string> = {
+  1: "A quick test checks that your program still fits. Your levels won't go down.",
+  2: "Two quick tests check that your program still fits. Your levels won't go down.",
+  3: "Three quick tests check that your program still fits. Your levels won't go down.",
+}
+
 const NOTES = {
   deload: 'Deload week: one set fewer per exercise.',
   'welcome-back': "Welcome back. Today's targets are a bit lighter.",
 } as const
 
 export function HomeScreen() {
-  const { programName, nextWorkout, inProgress, note, streak, perWeek, nextExercises, lastWorkout, retestDue } =
-    useLoaderData<HomeData>()
+  const {
+    programName,
+    nextWorkout,
+    inProgress,
+    note,
+    streak,
+    perWeek,
+    nextExercises,
+    lastWorkout,
+    retestDue,
+    testCount,
+  } = useLoaderData<HomeData>()
   // A fetcher, so "Not now" doesn't make "Start workout" busy or show its error.
   const dismiss = useFetcher<HomeActionData | null>()
   const dismissing = dismiss.state !== 'idle'
@@ -55,7 +72,7 @@ export function HomeScreen() {
           <h2 id="home-retest" className={styles.heading}>
             Time for a placement retest
           </h2>
-          <p>Three quick tests check that your program still fits. Your levels won&apos;t go down.</p>
+          <p>{RETEST_PROMPT[testCount] ?? RETEST_PROMPT[3]}</p>
           <Link to="/retest" className={styles.retestLink}>
             Retake test
           </Link>
@@ -105,6 +122,9 @@ export function HomeScreen() {
       )}
       <Link to="/history" className={styles.historyLink}>
         History
+      </Link>
+      <Link to="/exercises" className={styles.historyLink}>
+        Exercises
       </Link>
       <Link to="/account" className={styles.historyLink}>
         Account
