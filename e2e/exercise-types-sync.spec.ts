@@ -3,8 +3,8 @@
 // contexts signed in to the same fresh test account against the local
 // Supabase, as in the auth E2E setup. Needs the local Supabase
 // (`npm run db:start`) and a build with VITE_SUPABASE_URL /
-// VITE_SUPABASE_ANON_KEY pointing at it. Sign-in uses the email code from the
-// local mail catcher. Dates and timers run on Playwright's clock, in UTC.
+// VITE_SUPABASE_ANON_KEY pointing at it. Sign-in opens the email link from the
+// local mail catcher (email link spec: the email holds no code). Dates and timers run on Playwright's clock, in UTC.
 
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
@@ -47,18 +47,18 @@ async function mailCount(email: string): Promise<number> {
   return body.messages?.length ?? 0
 }
 
-async function waitForCode(email: string, count: number): Promise<string> {
-  let code = ''
+async function waitForLink(email: string, count: number): Promise<string> {
+  let link = ''
   await expect(async () => {
     const res = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)
     const body = (await res.json()) as { messages: { ID: string }[] }
     expect(body.messages.length).toBeGreaterThanOrEqual(count)
-    const msg = (await (await fetch(`${MAIL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { Text: string }
-    const found = /\b(\d{6})\b/.exec(msg.Text)?.[1]
-    expect(found).toBeTruthy()
-    code = found!
+    const msg = (await (await fetch(`${MAIL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { HTML: string }
+    const href = /href="([^"]+)"/.exec(msg.HTML)?.[1]
+    expect(href).toBeTruthy()
+    link = href!.replaceAll('&amp;', '&')
   }).toPass({ timeout: 15_000 })
-  return code
+  return link
 }
 
 async function signIn(page: Page, email: string) {
@@ -68,8 +68,9 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Email', { exact: true }).fill(email)
   await spaceSend(page, email)
   await button(page, 'Email me a sign-in link').click()
-  await page.getByLabel('6-digit code').fill(await waitForCode(email, before + 1))
-  await button(page, 'Sign in').click()
+  await expect(page.getByText(`We sent a sign-in link to ${email}.`, { exact: true })).toBeVisible()
+  // Opened in the browser that asked, so it signs in without the confirmation dialog.
+  await page.goto(await waitForLink(email, before + 1))
   await expect(page).not.toHaveURL(/\/account/, { timeout: 15_000 })
 }
 
