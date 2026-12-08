@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthFailure } from '../sync/authErrors'
 import { setSyncStatus } from '../sync/syncStatus'
-import { renderRoute, seedProgram } from '../test/renderRoute'
+import { renderRoute } from '../test/renderRoute'
 
 const auth = vi.hoisted(() => ({
   getAuthState: vi.fn(),
@@ -11,7 +11,6 @@ const auth = vi.hoisted(() => ({
   completeRedirect: vi.fn(),
   startGoogleSignIn: vi.fn(),
   sendEmailSignIn: vi.fn(),
-  verifyEmailCode: vi.fn(),
   retryDownload: vi.fn(),
   syncNow: vi.fn(),
   signOut: vi.fn(),
@@ -28,7 +27,6 @@ beforeEach(() => {
   auth.isAccountLinked.mockResolvedValue(true)
   auth.completeRedirect.mockResolvedValue(null)
   auth.sendEmailSignIn.mockResolvedValue(undefined)
-  auth.verifyEmailCode.mockResolvedValue(undefined)
   auth.signOut.mockResolvedValue(undefined)
   auth.deleteAccount.mockResolvedValue(undefined)
   auth.syncNow.mockResolvedValue(undefined)
@@ -71,17 +69,18 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
     expect(screen.getByLabelText('Email')).toHaveValue(value)
   })
 
-  it('sends one email and shows the code step; resend and a different email', async () => {
+  it('sends one email and shows the check-email step with no code; resend and a different email (link AC1, AC6, AC12)', async () => {
     const { user } = renderRoute('/account')
     await sendEmail(user, ' a@example.test ')
-    expect(await screen.findByText('We sent a sign-in link and a 6-digit code to a@example.test.')).toBeInTheDocument()
-    expect(screen.getByText('Open the link on this device, or enter the code here.')).toBeInTheDocument()
-    expect(screen.getByLabelText('6-digit code')).toBeInTheDocument()
+    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(screen.getByText('Open the link to sign in. It works once, for 1 hour.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
     expect(auth.sendEmailSignIn).toHaveBeenCalledWith('a@example.test')
 
     await user.click(screen.getByRole('button', { name: 'Send again' }))
     await waitFor(() => expect(auth.sendEmailSignIn).toHaveBeenCalledTimes(2))
-    expect(await screen.findByLabelText('6-digit code')).toBeInTheDocument()
+    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Use a different email' }))
     expect(await screen.findByLabelText('Email')).toHaveValue('a@example.test')
@@ -99,33 +98,16 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('a@example.test')
   })
 
-  it('a failed resend stays on the code step', async () => {
+  it.each([
+    ['too-many', 'Too many emails. Wait a few minutes and try again.'],
+    ['offline', "You're offline. Connect to the internet to sign in."],
+  ] as const)('a failed resend (%s) stays on the check-email step (link AC8, AC9)', async (kind, text) => {
     const { user } = renderRoute('/account')
     await sendEmail(user, 'a@example.test')
-    auth.sendEmailSignIn.mockRejectedValue(new AuthFailure('too-many'))
+    auth.sendEmailSignIn.mockRejectedValue(new AuthFailure(kind))
     await user.click(await screen.findByRole('button', { name: 'Send again' }))
-    expect(await alert()).toHaveTextContent('Too many emails. Wait a few minutes and try again.')
-    expect(screen.getByLabelText('6-digit code')).toBeInTheDocument()
-  })
-
-  it('the right code signs in and opens home', async () => {
-    await seedProgram({ pushUpsMax: 3, squats60s: 15, plankSec: 25 })
-    const { user, router } = renderRoute('/account')
-    await sendEmail(user, 'a@example.test')
-    await user.type(await screen.findByLabelText('6-digit code'), '123456')
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-    expect(auth.verifyEmailCode).toHaveBeenCalledWith('a@example.test', '123456')
-  })
-
-  it('a wrong code shows the message and keeps the code', async () => {
-    auth.verifyEmailCode.mockRejectedValue(new AuthFailure('code-failed'))
-    const { user } = renderRoute('/account')
-    await sendEmail(user, 'a@example.test')
-    await user.type(await screen.findByLabelText('6-digit code'), '000000')
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await alert()).toHaveTextContent("That code didn't work. Check it, or send a new email.")
-    expect(screen.getByLabelText('6-digit code')).toHaveValue('000000')
+    expect(await alert()).toHaveTextContent(text)
+    expect(screen.getByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
   })
 })
 
@@ -148,7 +130,6 @@ describe('Google and link returns (AC4, AC7)', () => {
   it.each([
     ['google-failed', "Couldn't sign in with Google. Try again."],
     ['link-expired', 'This sign-in link has expired or was already used. Send a new email.'],
-    ['link-other-device', 'Open the link on the device where you asked for it, or enter the code from the email there.'],
   ] as const)('a return with %s shows its message', async (kind, text) => {
     auth.completeRedirect.mockRejectedValue(new AuthFailure(kind))
     renderRoute('/account?code=abc')
@@ -163,6 +144,13 @@ describe('Google and link returns (AC4, AC7)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('an email link return opens home (link AC3, AC4)', async () => {
+    auth.completeRedirect.mockResolvedValue('signed-in')
+    const { router } = renderRoute('/account?token_hash=pkce_abc&type=email')
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/account'))
+    expect(auth.completeRedirect).toHaveBeenCalledWith(expect.objectContaining({ search: '?token_hash=pkce_abc&type=email' }))
+  })
+
   it('a good return opens home', async () => {
     auth.completeRedirect.mockResolvedValue('signed-in')
     const { router } = renderRoute('/account?code=abc')
@@ -171,9 +159,9 @@ describe('Google and link returns (AC4, AC7)', () => {
 })
 
 describe('workout in progress (AC9)', () => {
-  it('blocks sign-in and offers to resume; a link does not sign in', async () => {
+  it.each(['?code=abc', '?token_hash=pkce_abc&type=email'])('blocks sign-in and offers to resume; a link (%s) does not sign in', async (search) => {
     auth.hasWorkoutInProgress.mockResolvedValue(true)
-    renderRoute('/account?code=abc')
+    renderRoute(`/account${search}`)
     expect(await screen.findByText('Finish or end your workout first. Then you can sign in.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume workout' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument()
@@ -204,8 +192,8 @@ describe('signed in (AC20, AC21, AC27)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(text)
   })
 
-  it('ignores a sign-in link while already signed in (no silent account switch)', async () => {
-    renderRoute('/account?code=abc')
+  it.each(['?code=abc', '?token_hash=pkce_abc&type=email'])('ignores a sign-in link (%s) while already signed in (no silent account switch)', async (search) => {
+    renderRoute(`/account${search}`)
     expect(await screen.findByText('Signed in as a@example.test')).toBeInTheDocument()
     expect(auth.completeRedirect).not.toHaveBeenCalled()
   })

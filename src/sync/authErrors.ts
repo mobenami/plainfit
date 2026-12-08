@@ -21,9 +21,7 @@ export type AuthErrorKind =
   | 'invalid-email'
   | 'send-failed'
   | 'too-many'
-  | 'code-failed'
   | 'link-expired'
-  | 'link-other-device'
   | 'google-failed'
   | 'offline'
   | 'download-failed'
@@ -41,11 +39,11 @@ export class AuthFailure extends Error {
   }
 }
 
-export type AuthStep = 'send' | 'verify' | 'exchange' | 'google'
+/** `exchange` finishes an email link: a token hash, or a `?code=` with no Google note. */
+export type AuthStep = 'send' | 'exchange' | 'google'
 
 const GENERIC: Record<AuthStep, AuthErrorKind> = {
   send: 'send-failed',
-  verify: 'code-failed',
   exchange: 'link-expired',
   google: 'google-failed',
 }
@@ -80,7 +78,6 @@ export function isNetworkError(error: unknown): boolean {
 /** The message for an error thrown by a sign-in step. */
 export function authErrorKind(error: unknown, step: AuthStep): AuthErrorKind {
   if (isNetworkError(error)) return 'offline'
-  if (step === 'exchange' && named(error, 'AuthPKCECodeVerifierMissingError')) return 'link-other-device'
   const api = apiError(error)
   if (step === 'send' && api && (api.code === 'over_email_send_rate_limit' || api.status === 429)) return 'too-many'
   return GENERIC[step]

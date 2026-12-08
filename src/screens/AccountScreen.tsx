@@ -6,7 +6,7 @@ import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { useSyncStatus } from '../hooks/useSyncStatus'
 import styles from './AccountScreen.module.css'
-import { CODE_FORM_ID, CodeStep } from './account/CodeStep'
+import { CheckEmailStep } from './account/CheckEmailStep'
 import { DeleteAccountDialog } from './account/DeleteAccountDialog'
 import { ERROR_TEXT } from './account/messages'
 import { SignedInView } from './account/SignedInView'
@@ -43,13 +43,9 @@ export function AccountScreen() {
   } else if (inProgress) {
     body = <p>Finish or end your workout first. Then you can sign in.</p>
     actions = <Button onClick={() => navigate('/workout')}>Resume workout</Button>
-  } else if (actionData?.step === 'code' && actionData.email) {
-    body = <CodeStep email={actionData.email} />
-    actions = (
-      <Button type="submit" form={CODE_FORM_ID} busy={busy(ACCOUNT_INTENTS.verifyCode)}>
-        Sign in
-      </Button>
-    )
+  } else if (actionData?.step === 'sent' && actionData.email) {
+    // Email link spec AC1: the link finishes sign-in, so this step has no primary action.
+    body = <CheckEmailStep email={actionData.email} />
   } else {
     body = (
       <>

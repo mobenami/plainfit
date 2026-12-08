@@ -67,7 +67,7 @@ export async function startGoogleSignIn(): Promise<string> {
   })
 }
 
-/** AC5: one email with a sign-in link and a 6-digit code. */
+/** Email link spec AC1, AC2: one email with a sign-in link and no code. */
 export async function sendEmailSignIn(email: string): Promise<void> {
   await call('send', async () => {
     const client = await getClient()
@@ -81,30 +81,23 @@ export async function sendEmailSignIn(email: string): Promise<void> {
   })
 }
 
-/** AC6: signs in with the code, then runs the first sync. */
-export async function verifyEmailCode(email: string, code: string): Promise<void> {
-  const userId = await call('verify', async () => {
-    const client = await getClient()
-    const { data, error } = await client.auth.verifyOtp({ email, token: code, type: 'email' })
-    if (error) throw error
-    if (!data.user) throw new Error('Sign-in returned no user')
-    return data.user.id
-  })
-  await afterSignIn(userId)
-}
-
 /**
- * AC4, AC7: handles Google's or the email link's return to /account. Returns
- * 'signed-in', 'cancelled', or null when the URL carries no sign-in. Throws
- * AuthFailure with the message to show.
+ * Auth spec AC4 and email link spec AC3-AC7, AC14: handles Google's or the
+ * email link's return to /account. Returns 'signed-in', 'cancelled', or null
+ * when the URL carries no sign-in. Throws AuthFailure with the message to show.
  */
 export async function completeRedirect(url: URL): Promise<'signed-in' | 'cancelled' | null> {
   const google = sessionStorage.getItem(GOOGLE_NOTE) !== null
   const failed = returnError(url, google)
+  const tokenHash = url.searchParams.get('type') === 'email' ? url.searchParams.get('token_hash') : null
   const code = url.searchParams.get('code')
-  if (failed || code) sessionStorage.removeItem(GOOGLE_NOTE)
+  if (failed || code || tokenHash) sessionStorage.removeItem(GOOGLE_NOTE)
   if (failed === 'cancelled') return 'cancelled'
   if (failed) throw new AuthFailure(failed)
+  if (tokenHash) {
+    await afterSignIn(await verifyEmailLink(tokenHash))
+    return 'signed-in'
+  }
   if (!code) return null
   const authCode = code
   const userId = await call(google ? 'google' : 'exchange', async () => {
@@ -115,6 +108,21 @@ export async function completeRedirect(url: URL): Promise<'signed-in' | 'cancell
   })
   await afterSignIn(userId)
   return 'signed-in'
+}
+
+/**
+ * Email link spec AC3, AC4: the link's token hash needs no code verifier, so
+ * it signs in whichever browser opens it. Expired, used or damaged links all
+ * map to the expired-link message (AC7, AC14).
+ */
+async function verifyEmailLink(tokenHash: string): Promise<string> {
+  return call('exchange', async () => {
+    const client = await getClient()
+    const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' })
+    if (error) throw error
+    if (!data.user) throw new Error('Sign-in returned no user')
+    return data.user.id
+  })
 }
 
 /** AC27 "Try again": repeats the first sync for the signed-in user. */

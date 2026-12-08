@@ -14,7 +14,6 @@ import {
   signOut,
   startGoogleSignIn,
   syncNow,
-  verifyEmailCode,
   type AuthState,
 } from '../sync/auth'
 import { AuthFailure, type AuthErrorKind } from '../sync/authErrors'
@@ -32,7 +31,6 @@ export const ACCOUNT_INTENTS = {
   google: 'google',
   sendEmail: 'send-email',
   changeEmail: 'change-email',
-  verifyCode: 'verify-code',
   retryDownload: 'retry-download',
   syncNow: 'sync-now',
   signOut: 'sign-out',
@@ -40,8 +38,8 @@ export const ACCOUNT_INTENTS = {
 } as const
 
 export interface AccountActionData {
-  /** Which sign-in step to show: the email form or the code step (AC5). */
-  step?: 'email' | 'code'
+  /** Which sign-in step to show: the email form or the check-email step (email link spec AC1). */
+  step?: 'email' | 'sent'
   email?: string
   intent?: string
   error?: AuthErrorKind
@@ -88,8 +86,8 @@ export async function accountAction({ request }: ActionFunctionArgs): Promise<Ac
       }
 
     case ACCOUNT_INTENTS.sendEmail: {
-      // From the code step this is "Send again": errors stay on that step (AC5).
-      const from = form.get('step') === 'code' ? 'code' : 'email'
+      // From the check-email step this is "Send again": errors stay on that step (email link spec AC6, AC8).
+      const from = form.get('step') === 'sent' ? 'sent' : 'email'
       const email = parseEmail(typed)
       if (!email) return { step: 'email', email: typed, intent, error: 'invalid-email' }
       try {
@@ -97,23 +95,11 @@ export async function accountAction({ request }: ActionFunctionArgs): Promise<Ac
       } catch (caught) {
         return { step: from, email, intent, error: failureKind(caught) }
       }
-      return { step: 'code', email, intent }
+      return { step: 'sent', email, intent }
     }
 
     case ACCOUNT_INTENTS.changeEmail:
       return { step: 'email', email: typed, intent }
-
-    case ACCOUNT_INTENTS.verifyCode: {
-      // A workout started in another tab meanwhile: the reloaded screen shows the block (AC9).
-      if (await hasWorkoutInProgress()) return null
-      const code = String(form.get('code') ?? '').trim()
-      try {
-        await verifyEmailCode(typed, code)
-      } catch (caught) {
-        return { step: 'code', email: typed, intent, error: failureKind(caught) }
-      }
-      return redirect('/')
-    }
 
     case ACCOUNT_INTENTS.retryDownload:
       try {
