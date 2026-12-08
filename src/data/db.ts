@@ -1,14 +1,18 @@
 import { Dexie, type EntityTable, type Table } from 'dexie'
+import type { ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
-import { OUTBOX, SYNCED_TABLES, syncTracking, type OutboxEntry, type SyncedTable } from './syncTracking'
+import { OUTBOX, syncTracking, type OutboxEntry, type SyncedTable } from './syncTracking'
 
 // Local rows have no user id: a guest has no user. Sync (src/sync) adds the
 // signed-in user's id on upload. Timestamps are ISO strings.
 
 /** What a retest changed (retest spec AC13). Absent on the onboarding test. */
 export interface RetestRecord {
-  /** The placement results before this retest ("was" on the result screen). */
-  previous: { pushUpsMax: number; squats60s: number; plankSec: number }
+  /**
+   * Each test's latest result before this retest ("was" on the result screen),
+   * or null if that test was never taken (exercise types spec AC25).
+   */
+  previous: { pushUpsMax: number | null; squats60s: number | null; plankSec: number | null }
   fromProgramSlug: string
   toProgramSlug: string
   /** Chains that went up, in the new program's slot order. */
@@ -17,12 +21,18 @@ export interface RetestRecord {
 
 export interface PlacementResultRow {
   id: string
-  pushUpsMax: number
-  squats60s: number
-  plankSec: number
+  /** null: the test wasn't taken (exercise types spec AC3). Always written, never left out. */
+  pushUpsMax: number | null
+  squats60s: number | null
+  plankSec: number | null
   takenAt: string
   /** Set on a retest only. Not indexed, so adding it needed no new Dexie version. */
   retest?: RetestRecord
+  /**
+   * A test for a type added on `/exercises` (exercise types spec AC17): it set
+   * one chain's level and never decides the program. Not indexed.
+   */
+  addedType?: true
 }
 
 /** One row: the program currently assigned on this device. */
@@ -33,6 +43,17 @@ export interface UserProgramRow {
   nextDayCode: string
   /** The last "Not now" on the retest prompt (retest spec AC1). Not indexed. */
   retestDismissedAt?: string
+}
+
+export const SELECTION_ROW_KEY = 'selection'
+
+/**
+ * The selected exercise types (exercise types spec), one row. No row means all
+ * ten types. Never deleted, only replaced, so a missing row is never synced.
+ */
+export interface UserExerciseTypesRow {
+  key: typeof SELECTION_ROW_KEY
+  types: ExerciseType[]
 }
 
 export interface UserChainLevelRow {
@@ -93,10 +114,20 @@ export type { OutboxEntry, SyncedTable }
 
 export const DB_NAME = 'plainfit'
 
+/** The synced tables of Dexie version 3, which its upgrade queues. Never change. */
+const V3_SYNCED_TABLES: readonly SyncedTable[] = [
+  'placementResults',
+  'userPrograms',
+  'userChainLevels',
+  'workoutSessions',
+  'sets',
+]
+
 export class PlainFitDb extends Dexie {
   placementResults!: EntityTable<PlacementResultRow, 'id'>
   userPrograms!: EntityTable<UserProgramRow, 'id'>
   userChainLevels!: EntityTable<UserChainLevelRow, 'chain'>
+  userExerciseTypes!: EntityTable<UserExerciseTypesRow, 'key'>
   workoutSessions!: EntityTable<WorkoutSessionRow, 'id'>
   sets!: EntityTable<SetRow, 'id'>
   settings!: EntityTable<SettingRow, 'key'>
@@ -138,12 +169,23 @@ export class PlainFitDb extends Dexie {
       })
       .upgrade(async (tx) => {
         const modifiedAt = new Date().toISOString()
-        for (const table of SYNCED_TABLES) {
+        // The tables that existed in version 3, pinned: a later synced table has
+        // no store here, so reading SYNCED_TABLES would break a version 2
+        // database upgrading past 3 (exercise types plan, approved deviation).
+        for (const table of V3_SYNCED_TABLES) {
           const keys = await tx.table(table).toCollection().primaryKeys()
           await tx
             .table(OUTBOX)
             .bulkPut(keys.map((key): OutboxEntry => ({ table, key: String(key), modifiedAt, rev: crypto.randomUUID() })))
         }
+      })
+    // Exercise types: the selection, one synced row. Nothing to migrate: the
+    // store starts empty and no row means all types, so nothing is queued.
+    // Roll back with a later version that sets the store to null.
+    this.version(4)
+      .stores({ userExerciseTypes: 'key' })
+      .upgrade(() => {
+        // Nothing to migrate: version 4 only adds an empty table.
       })
   }
 }

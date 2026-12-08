@@ -15,22 +15,25 @@ src/
   app/                    App.tsx (RouterProvider + sync events), router.tsx (every route),
                           loaders.ts (home and onboarding loaders and actions), workoutRoute.ts
                           (player and summary), historyRoute.ts (history list and detail),
-                          retestRoute.ts (placement retest), accountRoute.ts (sign-in, account),
-                          OnboardingLayout, RouteError
+                          retestRoute.ts (placement retest), exercisesRoute.ts (exercise types),
+                          accountRoute.ts (sign-in, account), parsePlacementForm.ts,
+                          OnboardingLayout (placement draft; wrapped by RetestLayout and
+                          ExercisesLayout), RouteError
   screens/                one screen per route + its CSS Module; workout/ holds the player's
                           steps, summary/ the level-change card, history/ the progress chart,
-                          placement/ the shared ProgramDays and step props, account/ the
+                          placement/ the shared ProgramDays, step props, step order and the
+                          submitting form and alerts, account/ the
                           sign-in form, code step, signed-in view and dialogs
   components/             shared UI: Screen, ScreenHeader, Button, Stepper, Timer,
-                          ConfirmDialog, RatingGroup, Switch, WorkoutLines
+                          ConfirmDialog, RatingGroup, Switch, Checkbox, WorkoutLines
   hooks/                  useCountdown, useStopwatch, useWakeLock, useSyncStatus, useSyncEvents
   platform/               browser-API wrappers: feedback.ts (tone, vibration)
   domain/                 pure product logic: placement.ts, program.ts, progression.ts, workout.ts,
-                          history.ts, retest.ts, sync.ts
+                          history.ts, retest.ts, sync.ts, exerciseTypes.ts
   data/                   db.ts (Dexie; tracked db and untrackedDb), syncTracking.ts (outbox
                           middleware), syncRepository.ts, onboardingRepository.ts,
                           workoutRepository.ts, historyRepository.ts (read-only),
-                          retestRepository.ts, settingsRepository.ts,
+                          retestRepository.ts, exerciseTypesRepository.ts, settingsRepository.ts,
                           catalog/ (JSON from the seed)
   sync/                   client.ts (lazy supabase-js), auth.ts, authErrors.ts, remote.ts,
                           supabaseRemote.ts, rowMapping.ts, syncEngine.ts, startSync.ts,
@@ -40,7 +43,8 @@ src/
 e2e/                      Playwright tests (run against the production build)
 supabase/
   config.jsonc            local Supabase config (local-only; email templates, Google provider)
-  migrations/             schema changes (catalog, user data, delete_my_account, table grants)
+  migrations/             schema changes (catalog, user data, delete_my_account, table grants,
+                          exercise types)
   templates/              auth email templates (link and 6-digit code)
   seed.sql                catalog data
   tests/                  pgTAP tests (run with `npm run test:db`)
@@ -98,15 +102,20 @@ Built (M4, part 2): no Dexie version. Two optional, unindexed fields: `placement
 
 Built (M5): Supabase migration `*_user_data.sql` creates the five tables below, and `*_delete_my_account.sql` adds `delete_my_account()`. Every table also has `modified_at` (client time of the change; the later change wins per row, enforced by the `skip_stale_update` trigger), `server_updated_at` (set by the server; the pull cursor) and `deleted` (tombstone). Policies: `select`, `insert`, `update` for `authenticated` only, no `delete` (clients soft-delete; account deletion cascades from `auth.users`). `supabase/tests/user_data.test.sql` proves the cross-user and `anon` rules. Dexie version 3 adds `syncOutbox` (one entry per locally changed record, written by a DBCore middleware in `src/data/syncTracking.ts`) and `syncState` (the account the device belongs to and the pull cursors); its upgrade queues every existing row. Sync's own writes use `untrackedDb`, a second connection without the middleware. Locally `userPrograms` keeps one row with its own id; on the server `user_programs` is keyed by `user_id`. See [account and sync](flows/account-and-sync.md).
 
+Built (exercise types): the Supabase migration `*_exercise_types.sql` adds `user_exercise_types`. It has the same sync columns, triggers, owner-only RLS and grants as the other user tables. The migration also makes the `placement_results` results nullable per test and adds `added_type`.
+
+Dexie version 4 adds `userExerciseTypes`, one row keyed `selection`. No row means all ten types, so nothing is migrated. The version 3 upgrade now reads a pinned list of its five tables, so a version 2 database can upgrade straight to 4. `src/data/exerciseTypesRepository.ts` saves a selection change in one transaction. See [exercise types](flows/exercise-types.md).
+
 | Table | Purpose | Key columns |
 |---|---|---|
-| `placement_results` | One placement test (onboarding or retest) | `id`, `user_id`, `push_ups_max`, `squats_60s`, `plank_sec`, `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level) |
+| `placement_results` | One placement test (onboarding, retest, or a test for a type added later) | `id`, `user_id`, `push_ups_max`, `squats_60s`, `plank_sec` (each null for a test not taken), `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level), `added_type` |
 | `user_programs` | The user's assigned program, one per user | `user_id` (PK), `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
+| `user_exercise_types` | The selected exercise types, one per user (no row = all) | `user_id` (PK), `types` (text array of known type ids) |
 | `user_chain_levels` | Current level per chain | `user_id` + `chain` (PK), `level`, `level_updated_at` (local `updatedAt`, read by progression) |
 | `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
 | `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
 
-Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
+Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. Catalog slots use positions 1–8. A slot added to an emptied day uses `100 + its type's index`, so it can be rebuilt from its position alone. A plan's array order is the workout order. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
 
 ## Local-first data flow (built)
 ```
@@ -119,13 +128,20 @@ src/domain (pure) <── called by repositories, sync and screens with plain da
 - Guest: Dexie is the only store. Writes are still recorded in the outbox, but nothing is pushed and no request is made without a session.
 - Signed in: the engine (`src/sync/syncEngine.ts`, triggered by `startSync.ts` on start, `online`, foreground and 2 s after a local write) pushes the outbox and pulls changes by server-time cursor. The first sign-in merges guest data (the account's program and levels win; all workouts and tests are kept). Supabase is the source of truth and IndexedDB a cache that can be evicted (iOS); signing in again restores it. Details: [account and sync](flows/account-and-sync.md).
 
-## Domain logic (built through M5)
+## Domain logic (built through M5 and exercise types)
 Pure TypeScript in `src/domain/`, with time passed in as a parameter.
 - Built (M2): `placement.ts` assigns the program from placement results (`programLevelFor`, `assignProgram`) and a starting level for every chain of that program (`placementLevel`, else the slot's `default_level`); `program.ts` resolves each day's exercises at the user's chain levels (`dayExercises`).
 - Built (M3; progression moved here from M4, decided 2026-12-03): `progression.ts` computes the initial target (65% of the placement result, rounded down and clamped), double progression per slot, level up and down, the extra set at the top level, lighter targets after 7+ days off (85%) and deload every 5th week, at session start (`planSession`) and end (`endOfSessionChanges`). `workout.ts` holds the player's state (`currentStep`) and text formats. Exact rules: `SPEC.md` and the [workout player](flows/workout-player.md) flow.
 - Built (M4, part 1): `history.ts` computes the weekly streak (program weeks from `startedAt`, the same as deload), the "New" tag on a changed variant, the progress series per chain (best set per workout) and the date format. Exact rules: the [home and history](flows/home-and-history.md) flow.
 - Built (M4, part 2): `retest.ts` applies a retest (the program moves only up; chain levels take the higher of current and new placement or starting level, never lower) and decides when the 5-week retest prompt is due. A slot's 65% basis comes from the placement test that set its chain's level. Exact rules: the [placement retest](flows/placement-retest.md) flow.
 - Built (M5): `sync.ts` decides conflicts (`localWins`: a local change wins only if strictly later) and which of two in-progress workouts end (`sessionsToEnd`). `placement.ts` adds `currentPlacement` and `firstPlacementFor`, so after a merge the "current" test and the "New" basis follow the current program. Exact rules: the [account and sync](flows/account-and-sync.md) flow.
+- Built (exercise types): `exerciseTypes.ts` covers:
+  - the ten types and a valid selection;
+  - the tests a selection runs;
+  - the adapted day (unselected slots dropped, selected types added to an emptied day from a source slot), and `slotFor`, which resolves a stored position without the selection;
+  - the levels a new selection needs.
+
+  `placement.ts` assigns the program from the tests taken only, with a selection, and `program.ts`, `retest.ts` and progression read the adapted days. Exact rules: the [exercise types](flows/exercise-types.md) flow.
 
 Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
 
@@ -136,7 +152,7 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 - `e2e/smoke.spec.ts` checks the manifest and that the app loads offline after the first visit.
 
 ## Client structure (built)
-- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `push-ups`, `squats` and `plank` (save action), `/onboarding/result`, `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`, and `/account` (sign-in or account view, with or without a program). A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md), [placement retest](flows/placement-retest.md) and [account and sync](flows/account-and-sync.md). `App.tsx` revalidates the open route after a pull changed local data and navigates to `/onboarding` when the account ended elsewhere.
+- `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `exercises`, `push-ups`, `squats` and `plank` (each with the save action, since any can be last), `/onboarding/result`, `/exercises` (layout reusing `OnboardingLayout`) with the selection screen and `push-ups`, `squats` and `plank` (save action), `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`, and `/account` (sign-in or account view, with or without a program). A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md), [placement retest](flows/placement-retest.md), [exercise types](flows/exercise-types.md) and [account and sync](flows/account-and-sync.md). `App.tsx` revalidates the open route after a pull changed local data and navigates to `/onboarding` when the account ended elsewhere.
 - The player derives its current step from saved data on every load, so resume needs no extra state; screens submit with `useFetcher` and the loader revalidates after each write.
 - Shared UI in `src/components/` (documented in `design-brief.md`); timers in `src/hooks/` are timestamp-based so a hidden tab loses no time; `src/platform/feedback.ts` wraps Web Audio and vibration.
 - Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`.
@@ -155,3 +171,4 @@ Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` 
 - [Home and history: streak, last workout and progress charts](flows/home-and-history.md)
 - [Placement retest: the 5-week prompt and retaking the test](flows/placement-retest.md)
 - [Account and sync: sign-in, merge and sync across devices](flows/account-and-sync.md)
+- [Exercise types: choosing what the program trains](flows/exercise-types.md)

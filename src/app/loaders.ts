@@ -6,6 +6,7 @@ import { getAuthState } from '../sync/auth'
 import { dismissRetestPrompt, getRetestDue } from '../data/retestRepository'
 import { getHomeStatus, startSession } from '../data/workoutRepository'
 import { formatWorkoutDate, newVariantSlugs, streak, type Streak } from '../domain/history'
+import { testsFor } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
 import { dayExercises, dayLabel, workoutLabel, type DayPlan } from '../domain/program'
 import { formatSummaryLines } from '../domain/workout'
@@ -26,8 +27,10 @@ export interface HomeData {
   nextExercises: { slug: string; name: string; isNew: boolean }[]
   /** History spec AC8: the most recently ended workout, or null (AC10). */
   lastWorkout: { id: string; title: string; lines: string[] } | null
-  /** Retest spec AC1: show the retest prompt (never while a workout is in progress). */
+  /** Retest spec AC1: show the retest prompt (never while a workout is in progress, never without tests). */
   retestDue: boolean
+  /** Exercise types spec AC24: how many tests a retest runs (the prompt's wording). */
+  testCount: number
 }
 
 /** "Workout A: Push, legs and hips · Dec 1": the link text for an ended workout. */
@@ -50,7 +53,9 @@ export async function homeLoader(): Promise<HomeData | Response> {
   const now = new Date()
   const status = await getHomeStatus(now)
   const history = await getHistory()
-  const retestDue = !status.inProgress && (await getRetestDue(now))
+  // Exercise types spec AC24, AC26: the retest runs the selected tested types' tests only.
+  const testCount = testsFor(saved.exerciseTypes).length
+  const retestDue = testCount > 0 && !status.inProgress && (await getRetestDue(now))
   // The notes describe the next workout's targets; a workout in progress keeps its own.
   let note: HomeData['note'] = null
   if (!status.inProgress) {
@@ -60,11 +65,12 @@ export async function homeLoader(): Promise<HomeData | Response> {
 
   const counted = history.ended.filter((e) => e.sets.length > 0)
   const exercises =
-    dayExercises(saved.program.slug, saved.chainLevels, catalog).find(
+    dayExercises(saved.program.slug, saved.chainLevels, catalog, saved.exerciseTypes).find(
       (d) => d.dayCode === saved.nextDayCode,
     )?.exercises ?? []
   const startingLevels = history.firstPlacement
-    ? assignProgram(history.firstPlacement, catalog).chainLevels
+    ? // With the selection, so an added slot's chain has its starting level (exercise types plan).
+      assignProgram(history.firstPlacement, catalog, saved.exerciseTypes).chainLevels
     : []
   const tagged = newVariantSlugs({
     exercises,
@@ -94,6 +100,7 @@ export async function homeLoader(): Promise<HomeData | Response> {
         }
       : null,
     retestDue,
+    testCount,
   }
 }
 
@@ -147,22 +154,27 @@ export interface ResultData {
 export async function resultLoader(): Promise<ResultData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
-  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, catalog) }
+  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, catalog, saved.exerciseTypes) }
 }
 
-export interface PlankActionData {
+export interface PlacementActionData {
   /** `blocked`: a retest refused while a workout is in progress (retest spec AC6). */
   error: 'save-failed' | 'blocked'
 }
 
-export async function plankAction({
+/**
+ * Onboarding's submit, from whichever screen is last (exercise types spec AC4):
+ * assigns the program for the tests taken and the selection, and saves both.
+ */
+export async function onboardingAction({
   request,
-}: ActionFunctionArgs): Promise<PlankActionData | Response> {
-  const results = parsePlacementForm(await request.formData())
-  if (!results) return { error: 'save-failed' }
+}: ActionFunctionArgs): Promise<PlacementActionData | Response> {
+  const form = parsePlacementForm(await request.formData())
+  // Onboarding runs exactly the selected tested types' tests (AC3).
+  if (!form || form.tests.join() !== testsFor(form.types).join()) return { error: 'save-failed' }
   try {
-    const assignment = assignProgram(results, catalog)
-    await saveOnboarding({ results, assignment, now: new Date() })
+    const assignment = assignProgram(form.results, catalog, form.types)
+    await saveOnboarding({ results: form.results, assignment, now: new Date(), types: form.types })
   } catch {
     // Assignment or the write failed (storage full, blocked, evicted). Nothing
     // was saved, as the transaction rolled back; the screen shows the save

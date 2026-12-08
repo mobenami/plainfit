@@ -1,6 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { catalog } from '../data/catalog'
+import { db } from '../data/db'
+import { saveOnboarding } from '../data/onboardingRepository'
 import { saveRetest } from '../data/retestRepository'
+import { assignProgram } from '../domain/placement'
 import { renderRoute, seedProgram } from '../test/renderRoute'
 
 const P1 = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
@@ -73,5 +77,26 @@ describe('RetestResultScreen (retest spec AC13-AC15)', () => {
     const { router } = renderRoute('/retest/result')
     await screen.findByRole('heading', { level: 1, name: 'PlainFit' })
     expect(router.state.location.pathname).toBe('/')
+  })
+})
+
+describe('RetestResultScreen with a selection (exercise types spec AC25)', () => {
+  it('lists only the tests taken, with no "(was n)" for a test never taken before', async () => {
+    // Onboarded on Plank and Pull; Push and its level then arrived from another device.
+    const results = { pushUpsMax: null, squats60s: null, plankSec: 25 }
+    await saveOnboarding({
+      results,
+      assignment: assignProgram(results, catalog, ['pull', 'plank']),
+      now: new Date('2026-12-03T09:00:00.000Z'),
+      types: ['pull', 'plank'],
+    })
+    await db.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull', 'plank'] })
+    await db.userChainLevels.put({ chain: 'push', level: 3, updatedAt: '2026-12-04T09:00:00.000Z' })
+    await saveRetest({ results: { pushUpsMax: 14, squats60s: null, plankSec: 30 }, now })
+
+    renderRoute('/retest/result')
+    expect(await screen.findByText('Push-ups: 14')).toBeInTheDocument()
+    expect(screen.getByText('Plank: 30 s (was 25 s)')).toBeInTheDocument()
+    expect(screen.queryByText(/Squats in 60 s/)).not.toBeInTheDocument()
   })
 })

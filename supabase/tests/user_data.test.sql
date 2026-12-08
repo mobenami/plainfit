@@ -3,7 +3,7 @@
 -- delete_my_account removes exactly the caller's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(86);
 
 -- Two users and a row of each kind for user B.
 insert into auth.users (id, email, aud, role) values
@@ -22,11 +22,14 @@ values ('b0000000-0000-0000-0000-000000000002', 'bbbbbbbb-0000-0000-0000-0000000
 insert into sets (id, user_id, session_id, slot_position, exercise_slug, set_number, target, result, created_at, modified_at)
 values ('b0000000-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-000000000002',
         'b0000000-0000-0000-0000-000000000002', 1, 'knee-push-up', 1, 8, 8, now(), now());
+insert into user_exercise_types (user_id, types, modified_at)
+values ('bbbbbbbb-0000-0000-0000-000000000002', '{push,pull}', now());
 
 select ok(
   (select bool_and(relrowsecurity) from pg_class
    where relnamespace = 'public'::regnamespace
-     and relname in ('placement_results','user_programs','user_chain_levels','workout_sessions','sets')),
+     and relname in ('placement_results','user_programs','user_chain_levels','workout_sessions','sets',
+                     'user_exercise_types')),
   'RLS enabled on all user tables');
 
 -- Act as user A.
@@ -148,6 +151,43 @@ select throws_ok($$ insert into sets (id, session_id, slot_position, exercise_sl
 select ok((select server_updated_at = now() from user_chain_levels where chain = 'push'),
   'server_updated_at is set by the server');
 
+-- The exercise types selection (exercise types spec AC29): one row per user,
+-- own rows only, known types only, the later change wins.
+select lives_ok($$ insert into user_exercise_types (types, modified_at) values ('{squat,pull,finishers}', now()) $$,
+  'A inserts own user_exercise_types');
+select is((select count(*)::int from user_exercise_types), 1, 'A reads only own user_exercise_types');
+select isnt_empty($$ update user_exercise_types set types = '{pull}', modified_at = now() + interval '1 s' returning user_id $$,
+  'A updates own user_exercise_types');
+select is_empty($$ select user_id from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$,
+  'A cannot read B user_exercise_types');
+select is_empty($$ update user_exercise_types set types = '{squat}', modified_at = now() + interval '1 h'
+                   where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$,
+  'A cannot update B user_exercise_types');
+select throws_ok($$ delete from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$,
+  '42501', null, 'A cannot delete B user_exercise_types');
+select throws_ok($$ insert into user_exercise_types (user_id, types, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', '{squat}', now() + interval '2 h') $$,
+  '42501', null, 'A cannot write user_exercise_types as B');
+select throws_ok($$ update user_exercise_types set types = '{pull,lunges}', modified_at = now() + interval '3 s' $$,
+  '23514', null, 'an unknown exercise type is rejected');
+select throws_ok($$ update user_exercise_types set types = '{}', modified_at = now() + interval '3 s' $$,
+  '23514', null, 'an empty selection is rejected');
+select is_empty($$ update user_exercise_types set types = '{squat}', modified_at = now() - interval '1 h' returning user_id $$,
+  'a stale user_exercise_types change is skipped');
+
+-- A placement test may cover only some tests (exercise types spec AC3, AC17).
+select lives_ok($$ insert into placement_results (id, push_ups_max, taken_at, modified_at, added_type)
+                   values ('a0000000-0000-0000-0000-000000000009', 12, now(), now(), true) $$,
+  'a placement row with one test is accepted');
+select lives_ok($$ insert into placement_results (id, taken_at, modified_at)
+                   values (gen_random_uuid(), now(), now()) $$,
+  'an onboarding row with no test is accepted (no tested type selected)');
+select throws_ok($$ insert into placement_results (id, taken_at, modified_at, added_type)
+                    values (gen_random_uuid(), now(), now(), true) $$,
+  '23514', null, 'an added-type row with no test is rejected');
+select is((select added_type from placement_results where id = 'a0000000-0000-0000-0000-000000000001'), false,
+  'added_type defaults to false');
+
 -- Anonymous clients get nothing.
 reset role;
 set local role anon;
@@ -157,6 +197,11 @@ select throws_ok($$ select * from user_programs $$,     '42501', null, 'anon can
 select throws_ok($$ select * from user_chain_levels $$, '42501', null, 'anon cannot read user_chain_levels');
 select throws_ok($$ select * from workout_sessions $$,  '42501', null, 'anon cannot read workout_sessions');
 select throws_ok($$ select * from sets $$,              '42501', null, 'anon cannot read sets');
+select throws_ok($$ select * from user_exercise_types $$, '42501', null, 'anon cannot read user_exercise_types');
+select throws_ok($$ insert into user_exercise_types (user_id, types, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', '{pull}', now()) $$,
+  '42501', null, 'anon cannot insert user_exercise_types');
+select throws_ok($$ update user_exercise_types set types = '{pull}' $$, '42501', null, 'anon cannot update user_exercise_types');
 select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
                     values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
   '42501', null, 'anon cannot insert placement_results');
@@ -189,12 +234,14 @@ select is((select count(*)::int from auth.users where id = 'aaaaaaaa-0000-0000-0
 select is(
   (select count(*)::int from placement_results where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
   + (select count(*)::int from user_chain_levels where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
-  + (select count(*)::int from workout_sessions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  + (select count(*)::int from workout_sessions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
+  + (select count(*)::int from user_exercise_types where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
   0, 'all of A''s rows are gone');
 select is(
   (select count(*)::int from placement_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
-  + (select count(*)::int from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
-  2, 'B''s rows are untouched');
+  + (select count(*)::int from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
+  + (select count(*)::int from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
+  3, 'B''s rows are untouched');
 
 select * from finish();
 rollback;

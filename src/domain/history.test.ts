@@ -223,3 +223,16 @@ describe('progressSeries (history spec AC15-AC17)', () => {
     ])
   })
 })
+
+describe('progressSeries keeps unselected types (exercise types spec AC22)', () => {
+  it('charts a chain whatever the selection: the series reads workouts only', () => {
+    // Pike Push-up isn't in Beginner at all; a chart still appears for it.
+    const result = progressSeries({
+      sessions: [{ endedAt: dec(1, 11), sets: [{ exerciseSlug: 'pike_push_up', result: 6, createdAt: dec(1, 10) }] }],
+      programSlug: 'beginner_3x',
+      catalog,
+      now: dec(20),
+    })
+    expect(result.map((s) => s.chain)).toEqual(['shoulder'])
+  })
+})

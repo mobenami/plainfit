@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { catalog } from './catalog'
 import { PlainFitDb } from './db'
+import { saveExerciseTypes } from './exerciseTypesRepository'
 import { saveOnboarding } from './onboardingRepository'
 import { saveRetest } from './retestRepository'
 import {
@@ -447,3 +448,91 @@ describe('targets after a placement retest (retest spec AC11)', () => {
     expect(targets((await activePlan(database)).plan)[0]).toEqual(['decline_push_up', 8, 3])
   })
 })
+
+describe('workouts with an exercise types selection (exercise types spec AC9, AC13, AC21)', () => {
+  // Advanced with Hips + Finishers: A is hinge (4) + burpee (6); B gets hinge
+  // added at position 103 before the climbers finisher (8).
+  async function onboardHips() {
+    const database = freshDb()
+    const results = { pushUpsMax: 30, squats60s: 50, plankSec: 100 }
+    await saveOnboarding(
+      { results, assignment: assignProgram(results, catalog, ['hinge', 'finishers']), now: assigned, types: ['hinge', 'finishers'] },
+      database,
+    )
+    return database
+  }
+
+  it('starts each workout with only the selected types, an added slot before the finisher', async () => {
+    const database = await onboardHips()
+    const planA = await play(database, day(2))
+    expect(planA.map((e) => [e.position, e.chain])).toEqual([
+      [4, 'hinge'],
+      [6, 'burpee'],
+    ])
+    await startSession(day(4), database)
+    expect((await activePlan(database)).plan.map((e) => [e.position, e.chain])).toEqual([
+      [103, 'hinge'],
+      [8, 'climbers'],
+    ])
+  })
+
+  it('progresses the added slot at the end of the workout', async () => {
+    const database = await onboardHips()
+    await play(database, day(2))
+    // Hinge is at its top level (3), so every set at target max 12 adds a set.
+    const planB = await play(database, day(4), { 103: { results: [12, 12, 12] } })
+    expect(planB[0]?.position).toBe(103)
+    const ended = await getLatestEndedSession(database)
+    expect(ended?.session.levelChanges).toContainEqual(
+      expect.objectContaining({ kind: 'extra-set', position: 103, chain: 'hinge', sets: 4 }),
+    )
+  })
+
+  it('switches an added slot to the easier variant with that slot\'s targets', async () => {
+    const database = await onboardHips()
+    await play(database, day(2))
+    const id = await startSession(day(4), database)
+    const entry = (await activePlan(database)).plan[0]
+    if (!entry) throw new Error('no entry')
+    await switchToEasier({ sessionId: id, position: 103, fromSlug: entry.exerciseSlug }, day(4), database)
+    const switched = (await activePlan(database)).plan[0]
+    expect(switched).toMatchObject({ position: 103, target: 8, baseSets: 3 })
+    expect(switched?.exerciseSlug).not.toBe(entry.exerciseSlug)
+  })
+
+  it('AC14: an added slot removed and added again continues from its own history', async () => {
+    // Intermediate with only Push: B gets Push added at position 100.
+    const database = freshDb()
+    const results = { pushUpsMax: 14, squats60s: null, plankSec: null }
+    await saveOnboarding(
+      { results, assignment: assignProgram(results, catalog, ['push']), now: assigned, types: ['push'] },
+      database,
+    )
+    const none = { pushUpsMax: null, squats60s: null, plankSec: null }
+    await play(database, day(2))
+    const firstB = await play(database, day(4), { 100: { results: [11, 11, 11] } }) // below max 12: no level up
+    const first = firstB.find((e) => e.position === 100)
+    if (!first) throw new Error('no added slot')
+
+    // With Calves selected, B is not empty, so Push leaves B (AC10)...
+    await saveExerciseTypes({ types: ['push', 'calves'], tests: [], results: none, now: day(5) }, database)
+    await play(database, day(6))
+    expect((await play(database, day(8))).map((e) => e.position)).not.toContain(100)
+    // ...and comes back at the same position when Calves is unchecked.
+    await saveExerciseTypes({ types: ['push'], tests: [], results: none, now: day(9) }, database)
+    await play(database, day(10))
+    await startSession(day(12), database)
+    const again = (await activePlan(database)).plan.find((e) => e.position === 100)
+    expect(again?.exerciseSlug).toBe(first.exerciseSlug)
+    expect(again?.target).toBeGreaterThan(first.target)
+  })
+
+  it('a workout started before a selection change keeps its plan (AC21)', async () => {
+    const database = await onboard(P1)
+    await startSession(day(2), database)
+    const before = (await activePlan(database)).plan
+    await database.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
+    expect((await activePlan(database)).plan).toEqual(before)
+  })
+})
+

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import type { ProgramSlot } from '../data/catalog/types'
+import { adaptedDaySlots } from './exerciseTypes'
 import {
   applyBreak,
   applyDeload,
@@ -407,5 +408,54 @@ describe('endOfSessionChanges (spec AC19, AC32-AC35)', () => {
   it('judges a partial exercise on its logged sets (AC35)', () => {
     const plan = [entry({ sets: 3 })]
     expect(run({ plan, sets: [set(2, 'knee_push_up', 10), set(2, 'knee_push_up', 10)] }).changes).toHaveLength(1)
+  })
+})
+
+describe('planSession and endOfSessionChanges with an added slot (exercise types spec AC13)', () => {
+  // Advanced B with Hips + Finishers: Hips is added at position 103, before the
+  // finisher at position 8.
+  const adapted = adaptedDaySlots('advanced_3x', 'B', ['hinge', 'finishers'], catalog)
+
+  it('planSession keeps the workout order, not position order', () => {
+    const plan = planSession(
+      adapted.map((s) => ({ slot: s, level: s.chain === 'hinge' ? 2 : 1, placementValue: null, last: null })),
+      { onBreak: false, deload: false },
+      catalog,
+    )
+    expect(plan.map((e) => [e.position, e.exerciseSlug, e.target, e.sets])).toEqual([
+      [103, 'single_leg_glute_bridge', 8, 3],
+      [8, 'mountain_climbers', 30, 3],
+    ])
+  })
+
+  it('endOfSessionChanges applies progression to the added slot and lists changes in plan order', () => {
+    const plan: SessionPlanEntry[] = [
+      { position: 103, chain: 'hinge', exerciseSlug: 'single_leg_glute_bridge', baseSets: 3, sets: 3, target: 12 },
+      { position: 8, chain: 'climbers', exerciseSlug: 'mountain_climbers', baseSets: 3, sets: 3, target: 45 },
+    ]
+    const logged = (position: number, slug: string, result: number): LoggedSet => ({
+      slotPosition: position,
+      exerciseSlug: slug,
+      setNumber: 1,
+      target: 0,
+      result,
+      rating: 'good',
+      createdAt: '2026-12-01T09:00:00.000Z',
+    })
+    const result = endOfSessionChanges(
+      {
+        plan,
+        slots: adapted,
+        sets: [logged(103, 'single_leg_glute_bridge', 12), logged(8, 'mountain_climbers', 45)],
+        skipped: [],
+        recorded: [],
+      },
+      catalog,
+    )
+    expect(result.levels).toEqual([{ chain: 'hinge', level: 3 }])
+    expect(result.changes.map((c) => [c.kind, c.position])).toEqual([
+      ['up', 103],
+      ['extra-set', 8],
+    ])
   })
 })

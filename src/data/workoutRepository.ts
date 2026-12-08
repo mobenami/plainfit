@@ -1,7 +1,7 @@
 // Workouts on this device: start a session, log sets, rate, "Too hard / pain",
 // end it and apply progression. Each multi-row write is one transaction.
 
-import { catalog, daySlots, exerciseAt, exerciseBySlug, slotAt } from './catalog'
+import { catalog, exerciseAt, exerciseBySlug } from './catalog'
 import type { PlacementTest } from './catalog/types'
 import {
   db as defaultDb,
@@ -19,7 +19,9 @@ import {
   programWeek,
   type LastSlotSession,
 } from '../domain/progression'
+import { adaptedDaySlots, slotFor } from '../domain/exerciseTypes'
 import { placementLevel } from '../domain/placement'
+import { selectionIn } from './exerciseTypesRepository'
 import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
 
 export interface SessionWithSets {
@@ -27,7 +29,10 @@ export interface SessionWithSets {
   sets: SetRow[]
 }
 
-const PLACEMENT_FIELD: Record<PlacementTest, keyof Omit<PlacementResultRow, 'id' | 'takenAt' | 'retest'>> = {
+const PLACEMENT_FIELD: Record<
+  PlacementTest,
+  keyof Omit<PlacementResultRow, 'id' | 'takenAt' | 'retest' | 'addedType'>
+> = {
   push_ups_max: 'pushUpsMax',
   squats_60s: 'squats60s',
   plank_sec: 'plankSec',
@@ -81,6 +86,10 @@ function lastSlotSession(
   return null
 }
 
+function planIndex(plan: WorkoutSessionRow['plan'], position: number): number {
+  return plan.findIndex((e) => e.position === position)
+}
+
 async function activeSession(database: PlainFitDb): Promise<WorkoutSessionRow | undefined> {
   return database.workoutSessions.where('status').equals('active').first()
 }
@@ -119,6 +128,7 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
       database.placementResults,
       database.workoutSessions,
       database.sets,
+      database.userExerciseTypes,
     ],
     async () => {
       const existing = await activeSession(database)
@@ -139,7 +149,9 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
         setsBySession.set(set.sessionId, [...(setsBySession.get(set.sessionId) ?? []), set])
       }
 
-      const slots = daySlots(program.programSlug, program.nextDayCode).map((slot) => {
+      // The day as adapted to the selection, in workout order (exercise types spec AC13).
+      const types = await selectionIn(database)
+      const slots = adaptedDaySlots(program.programSlug, program.nextDayCode, types, catalog).map((slot) => {
         const levelRow = levels.find((l) => l.chain === slot.chain)
         if (!levelRow) throw new Error(`No level for chain ${slot.chain}`)
         const exercise = exerciseAt(slot.chain, levelRow.level)
@@ -279,7 +291,8 @@ export async function switchToEasier(
       const current = exerciseBySlug(entry.exerciseSlug)
       if (current.level <= 1) throw new Error('Already at the easiest variant')
       const easier = exerciseAt(current.chain, current.level - 1)
-      const slot = slotAt(session.programSlug, session.dayCode, input.position)
+      // An added slot is rebuilt from its position (exercise types spec AC21).
+      const slot = slotFor(session.programSlug, session.dayCode, input.position, catalog)
       await database.userChainLevels.put({
         chain: current.chain,
         level: easier.level,
@@ -355,7 +368,8 @@ export async function endSession(
       const result = endOfSessionChanges(
         {
           plan: session.plan,
-          slots: daySlots(session.programSlug, session.dayCode),
+          // Each planned slot, catalog or added, independent of the current selection (AC21).
+          slots: session.plan.map((e) => slotFor(session.programSlug, session.dayCode, e.position, catalog)),
           sets,
           skipped: session.skipped,
           recorded: session.levelChanges,
@@ -372,8 +386,9 @@ export async function endSession(
       await database.workoutSessions.update(session.id, {
         status: 'ended',
         endedAt: at,
+        // In workout (plan) order (exercise types plan, decision 3).
         levelChanges: [...session.levelChanges, ...result.changes].toSorted(
-          (a, b) => a.position - b.position,
+          (a, b) => planIndex(session.plan, a.position) - planIndex(session.plan, b.position),
         ),
       })
       return 'ended'

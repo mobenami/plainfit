@@ -143,4 +143,48 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
       'workoutSessions:s1',
     ])
   })
+
+  // Exercise types plan: version 4 adds the selection store. A version-2
+  // database goes straight to 4 (milestone 5 never shipped), so the version 3
+  // upgrade must not touch the new store.
+  it('a version 2 database upgrades straight to 4 with its data, and no selection', async () => {
+    const name = freshName()
+    const v2 = track(new Dexie(name))
+    v2.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
+    v2.version(2).stores({ workoutSessions: 'id, status, endedAt', sets: 'id, sessionId, createdAt', settings: 'key' })
+    await v2.table('userPrograms').add({ id: 'u1', programSlug: 'beginner_3x', startedAt: 't', nextDayCode: 'B' })
+    await v2.table('userChainLevels').add({ chain: 'push', level: 3, updatedAt: 't' })
+    v2.close()
+
+    const d = track(new PlainFitDb(name))
+    expect(d.verno).toBe(4)
+    expect(await d.userPrograms.get('u1')).toMatchObject({ nextDayCode: 'B' })
+    expect(await d.userChainLevels.get('push')).toMatchObject({ level: 3 })
+    expect(await d.userExerciseTypes.count()).toBe(0)
+    expect((await outbox(d)).some((e) => e.table === 'userExerciseTypes')).toBe(false)
+  })
+
+  it('a version 3 database upgrades to 4 with its data and outbox intact', async () => {
+    const name = freshName()
+    const v3 = track(new Dexie(name))
+    v3.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
+    v3.version(2).stores({ workoutSessions: 'id, status, endedAt', sets: 'id, sessionId, createdAt', settings: 'key' })
+    v3.version(3).stores({ syncOutbox: '[table+key], modifiedAt', syncState: 'key' })
+    await v3.table('userChainLevels').add({ chain: 'squat', level: 2, updatedAt: 't' })
+    const pending: OutboxEntry = { table: 'userChainLevels', key: 'squat', modifiedAt: 't', rev: 'r1' }
+    await v3.table('syncOutbox').add(pending)
+    v3.close()
+
+    const d = track(new PlainFitDb(name))
+    expect(d.verno).toBe(4)
+    expect(await d.userChainLevels.get('squat')).toMatchObject({ level: 2 })
+    expect(await outbox(d)).toEqual([pending])
+    expect(await d.userExerciseTypes.count()).toBe(0)
+  })
+
+  it('queues a write to the selection (exercise types spec AC29)', async () => {
+    const d = track(new PlainFitDb(freshName()))
+    await d.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
+    expect(keysIn(await outbox(d), 'userExerciseTypes')).toEqual(['selection'])
+  })
 })

@@ -142,32 +142,34 @@ export interface PlanSlotInput {
   last: LastSlotSession | null
 }
 
-/** AC30-AC40: the plan of a new session, from each slot's inputs. */
+/**
+ * AC30-AC40: the plan of a new session, from each slot's inputs. The plan keeps
+ * the slots' order, which is the workout order (an added slot comes before the
+ * finisher whatever its position; exercise types plan, decision 3).
+ */
 export function planSession(
   slots: PlanSlotInput[],
   options: { onBreak: boolean; deload: boolean },
   catalog: Catalog,
 ): SessionPlanEntry[] {
-  return slots
-    .toSorted((a, b) => a.slot.position - b.slot.position)
-    .map(({ slot, level, placementValue, last }) => {
-      const exercise = exerciseIn(catalog, slot.chain, level)
-      const prescription = prescribeSlot({
-        slot,
-        level,
-        topLevel: topLevel(catalog, slot.chain),
-        placementValue,
-        last,
-      })
-      return {
-        position: slot.position,
-        chain: slot.chain,
-        exerciseSlug: exercise.slug,
-        baseSets: prescription.baseSets,
-        sets: options.deload ? applyDeload(prescription.baseSets) : prescription.baseSets,
-        target: options.onBreak ? applyBreak(prescription.target, slot) : prescription.target,
-      }
+  return slots.map(({ slot, level, placementValue, last }) => {
+    const exercise = exerciseIn(catalog, slot.chain, level)
+    const prescription = prescribeSlot({
+      slot,
+      level,
+      topLevel: topLevel(catalog, slot.chain),
+      placementValue,
+      last,
     })
+    return {
+      position: slot.position,
+      chain: slot.chain,
+      exerciseSlug: exercise.slug,
+      baseSets: prescription.baseSets,
+      sets: options.deload ? applyDeload(prescription.baseSets) : prescription.baseSets,
+      target: options.onBreak ? applyBreak(prescription.target, slot) : prescription.target,
+    }
+  })
 }
 
 export interface SessionEndInput {
@@ -182,7 +184,7 @@ export interface SessionEndInput {
 export interface SessionEndResult {
   /** New level per chain that changed. */
   levels: { chain: string; level: number }[]
-  /** Cards for this session's end, in slot order. */
+  /** Cards for this session's end, in workout (plan) order. */
   changes: LevelChange[]
 }
 
@@ -193,7 +195,8 @@ export interface SessionEndResult {
 export function endOfSessionChanges(input: SessionEndInput, catalog: Catalog): SessionEndResult {
   const levels: SessionEndResult['levels'] = []
   const changes: LevelChange[] = []
-  for (const entry of input.plan.toSorted((a, b) => a.position - b.position)) {
+  // Plan order is workout order (exercise types plan, decision 3).
+  for (const entry of input.plan) {
     if (input.skipped.includes(entry.position)) continue
     if (input.recorded.some((c) => c.kind === 'too-hard' && c.position === entry.position)) continue
     const slotSets = input.sets.filter(
