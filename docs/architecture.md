@@ -23,7 +23,7 @@ src/
                           steps, summary/ the level-change card, history/ the progress chart,
                           placement/ the shared ProgramDays, step props, step order and the
                           submitting form and alerts, account/ the
-                          sign-in form, code step, signed-in view and dialogs
+                          sign-in form, check-email step, signed-in view and dialogs
   components/             shared UI: Screen, ScreenHeader, Button, Stepper, Timer,
                           ConfirmDialog, RatingGroup, Switch, Checkbox, WorkoutLines
   hooks/                  useCountdown, useStopwatch, useWakeLock, useSyncStatus, useSyncEvents
@@ -45,7 +45,7 @@ supabase/
   config.jsonc            local Supabase config (local-only; email templates, Google provider)
   migrations/             schema changes (catalog, user data, delete_my_account, table grants,
                           exercise types)
-  templates/              auth email templates (link and 6-digit code)
+  templates/              auth email templates (sign-in link only, token hash)
   seed.sql                catalog data
   tests/                  pgTAP tests (run with `npm run test:db`)
 specs/features/           specs, plans and test reports from /product, /dev, /qa
@@ -62,7 +62,7 @@ Two kinds of user, no roles beyond that:
 
 | | Guest | Signed-in user |
 |---|---|---|
-| Account | none | Supabase Auth (PKCE): Google, or email with one message holding a link and a 6-digit code (M5) |
+| Account | none | Supabase Auth: Google (PKCE), or email with one message holding a sign-in link verified by token hash, so it works on any device (M5) |
 | Data | IndexedDB only, on this device | IndexedDB as a cache + Supabase as the source of truth |
 | Every feature | yes | yes, plus sync across devices |
 

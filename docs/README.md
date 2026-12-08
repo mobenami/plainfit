@@ -1,7 +1,7 @@
 # Docs
 
 - [architecture.md](architecture.md): repo layout, stack, users and access, data model (catalog and planned user data), local-first data flow, domain logic, PWA and offline, deployment, known limitations.
-- [flows/account-and-sync.md](flows/account-and-sync.md): sign in with Google or email (link and code) from `/account`; the first sign-in merges the device's data with the account's, then every change syncs across devices (later change wins); sign out and delete account clear the device.
+- [flows/account-and-sync.md](flows/account-and-sync.md): sign in with Google or an email link (works on any device) from `/account`; the first sign-in merges the device's data with the account's, then every change syncs across devices (later change wins); sign out and delete account clear the device.
 - [design-brief.md](design-brief.md): UI direction: principles, layout, components, copy tone, states. Human-owned; the docs hook never edits it.
 - [flows/app-load-and-offline.md](flows/app-load-and-offline.md): the app loads, caches itself, works offline, and can be installed.
 - [flows/exercise-types.md](flows/exercise-types.md): choose which exercise types are in the program (optional at onboarding, any time on `/exercises`); workouts drop unselected types and fill an emptied day, placement and retests run only the selected tested types, and the selection syncs.
