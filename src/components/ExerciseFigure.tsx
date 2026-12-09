@@ -1,5 +1,5 @@
-import type { Ref, SVGProps } from 'react'
-import { FLOOR_Y, HEAD_RADIUS, figureBySlug } from './exerciseFigures'
+import { useMemo, type Ref, type SVGProps } from 'react'
+import { FLOOR_Y, HEAD_RADIUS, figureBySlug, type ExerciseFigureData, type Pose } from './exerciseFigures'
 import { PARTS, partPoints, pointsAttr, round, timeline, type Timeline } from './exerciseFigures/geometry'
 import styles from './ExerciseFigure.module.css'
 
@@ -24,22 +24,12 @@ function Animate({ attribute, values, timing }: { attribute: string; values: str
   )
 }
 
-/**
- * A stick-figure drawing of one exercise in a `0 0 120 80` viewBox, colored by
- * tokens. An exercise with no drawing renders an empty box of the same size
- * (exercise illustrations AC20).
- */
-export function ExerciseFigure({ slug, animated, className, ref, ...svgProps }: ExerciseFigureProps) {
-  const figure = figureBySlug(slug)
-  const still = figure?.poses[figure.still]
-  const classes = [styles.figure, className].filter(Boolean).join(' ')
-  if (!figure || !still) return <svg ref={ref} viewBox="0 0 120 80" className={classes} {...svgProps} />
-
+function drawFigure(figure: ExerciseFigureData, still: Pose, animated: boolean) {
   const timing = animated && figure.poses.length > 1 ? timeline(figure) : null
   const front = figure.view === 'front'
   const strap = figure.strap
   return (
-    <svg ref={ref} viewBox="0 0 120 80" className={classes} {...svgProps}>
+    <>
       {figure.props?.map((prop, index) => {
         const Shape = prop.kind
         // Props never reorder, so the index is a stable key.
@@ -74,6 +64,25 @@ export function ExerciseFigure({ slug, animated, className, ref, ...svgProps }: 
           </>
         )}
       </circle>
+    </>
+  )
+}
+
+/**
+ * A stick-figure drawing of one exercise in a `0 0 120 80` viewBox, colored by
+ * tokens. An exercise with no drawing renders an empty box of the same size
+ * (exercise illustrations AC20).
+ */
+export function ExerciseFigure({ slug, animated, className, ref, ...svgProps }: ExerciseFigureProps) {
+  const figure = figureBySlug(slug)
+  const still = figure?.poses[figure.still]
+  const classes = [styles.figure, className].filter(Boolean).join(' ')
+  // The figure data is a module constant, so the drawing (and its SMIL values)
+  // is built once, not on every parent render such as each countdown tick.
+  const drawing = useMemo(() => (figure && still ? drawFigure(figure, still, animated) : null), [figure, still, animated])
+  return (
+    <svg ref={ref} viewBox="0 0 120 80" className={classes} {...svgProps}>
+      {drawing}
     </svg>
   )
 }

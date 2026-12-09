@@ -37,7 +37,8 @@ export function ExerciseDemo({ slug }: { slug: string }) {
           aria-pressed={paused}
           onClick={toggle}
         >
-          <span aria-hidden="true">{paused ? '▶' : '❚❚'}</span>
+          {/* U+FE0E asks for the text style, so iOS doesn't draw a colored emoji. */}
+          <span aria-hidden="true">{paused ? '\u25B6\uFE0E' : '❚❚'}</span>
         </button>
       )}
     </div>

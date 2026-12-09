@@ -104,16 +104,16 @@ export function summaryLines(plan: SessionPlanEntry[], sets: LoggedSet[]): Summa
   return lines
 }
 
-/**
- * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Shared by the
- * summary, home's last workout and the history detail (history spec AC8, AC14).
- */
 /** A summary line ready to show, with its exercise for the thumbnail (exercise illustrations AC7). */
 export interface FormattedLine {
   exerciseSlug: string
   text: string
 }
 
+/**
+ * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Shared by the
+ * summary, home's last workout and the history detail (history spec AC8, AC14).
+ */
 export function formatSummaryLines(
   plan: SessionPlanEntry[],
   sets: LoggedSet[],

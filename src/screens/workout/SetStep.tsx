@@ -38,6 +38,11 @@ export function SetStep(props: SetStepProps) {
   const timed = useTimedSet(target, exercise.perSide, props.onCue)
   const timerRef = useRef<HTMLDivElement>(null)
   const reducedMotion = usePrefersReducedMotion()
+  // Read through a ref, so changing the setting mid-countdown doesn't scroll again.
+  const reducedMotionRef = useRef(reducedMotion)
+  useEffect(() => {
+    reducedMotionRef.current = reducedMotion
+  }, [reducedMotion])
 
   // With the demo above it, a running countdown can fall behind the pinned
   // actions on a short screen: bring it into view when it starts, each side.
@@ -46,9 +51,9 @@ export function SetStep(props: SetStepProps) {
     const element = timerRef.current
     // jsdom has no scrolling.
     if (element && typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' })
+      element.scrollIntoView({ block: 'center', behavior: reducedMotionRef.current ? 'instant' : 'smooth' })
     }
-  }, [timed.phase, timed.side, reducedMotion])
+  }, [timed.phase, timed.side])
 
   const logButton = (result: number) => (
     <Button busy={props.busy} onClick={() => props.onLog(result)}>

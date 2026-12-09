@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { act, cleanup, screen, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../data/db'
@@ -607,8 +607,10 @@ describe('player: exercise demo and thumbnails (exercise illustrations AC6, AC10
 })
 
 describe('player: a running countdown scrolls into view (exercise illustrations AC12)', () => {
+  const originalMatchMedia = window.matchMedia
   afterEach(() => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    window.matchMedia = originalMatchMedia
   })
 
   it('brings the timer into view when each side starts, not before', async () => {
@@ -630,7 +632,6 @@ describe('player: a running countdown scrolls into view (exercise illustrations 
 
   it('jumps without smooth scrolling under reduced motion', async () => {
     useTimerClock()
-    const original = window.matchMedia
     stubReducedMotion(true)
     const scrollIntoView = vi.fn()
     Object.assign(Element.prototype, { scrollIntoView })
@@ -638,6 +639,33 @@ describe('player: a running countdown scrolls into view (exercise illustrations 
     await heading('Plank')
     await click(user, 'Start')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
-    window.matchMedia = original
+  })
+
+  it('does not scroll again when the motion setting changes mid-countdown', async () => {
+    useTimerClock()
+    const media = stubReducedMotion(false)
+    const scrollIntoView = vi.fn()
+    Object.assign(Element.prototype, { scrollIntoView })
+    const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
+    await heading('Plank')
+    await click(user, 'Start')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    act(() => media.set(true))
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('brings the timer into view again after "Restart"', async () => {
+    useTimerClock()
+    const scrollIntoView = vi.fn()
+    Object.assign(Element.prototype, { scrollIntoView })
+    const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
+    await heading('Plank')
+    await click(user, 'Start')
+    advance(20_000)
+    expect(await screen.findByText("Time's up")).toBeInTheDocument()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    await click(user, 'Restart')
+    expect(screen.getByRole('timer', { name: 'Time left' })).toBeInTheDocument()
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
   })
 })
