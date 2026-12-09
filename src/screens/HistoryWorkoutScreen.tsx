@@ -14,7 +14,7 @@ export function HistoryWorkoutScreen() {
     <Screen>
       <ScreenHeader title={label} backTo="/history" />
       <p className={styles.muted}>{date}</p>
-      <WorkoutLines lines={lines} />
+      <WorkoutLines lines={lines} thumbnails />
       {levelChanges.length > 0 && (
         <ul className={styles.cards} aria-label="Level changes">
           {levelChanges.map((change, index) => (

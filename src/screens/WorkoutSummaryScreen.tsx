@@ -35,7 +35,7 @@ export function WorkoutSummaryScreen() {
     <Screen actions={<Button onClick={() => navigate('/', { replace: true })}>Done</Button>}>
       <h1 className={styles.title}>Workout done</h1>
       {day && <p className={styles.muted}>{workoutLabel(day.dayCode, day.name)}</p>}
-      <WorkoutLines lines={lines} />
+      <WorkoutLines lines={lines} thumbnails />
       {session.levelChanges.length > 0 && (
         <ul className={styles.cards} aria-label="Level changes">
           {session.levelChanges.map((change, index) => (

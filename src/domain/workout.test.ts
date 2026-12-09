@@ -103,13 +103,13 @@ describe('summaryLines (spec AC26)', () => {
   })
 })
 
-describe('formatSummaryLines (history spec AC8, AC14)', () => {
-  it('writes each line with its unit, one per variant for a switched slot', () => {
+describe('formatSummaryLines (history spec AC8, AC14; exercise illustrations AC7)', () => {
+  it('writes each line with its unit and exercise, one per variant for a switched slot', () => {
     const sets = [set(1, 1, 9), set(1, 2, 8), set(2, 1, 4), set(2, 2, 6, null, 'incline_push_up')]
     expect(formatSummaryLines(plan, sets, catalog)).toEqual([
-      'Bodyweight Squat: 9, 8 reps',
-      'Knee Push-up: 4 reps',
-      'Incline Push-up: 6 reps',
+      { exerciseSlug: 'bodyweight_squat', text: 'Bodyweight Squat: 9, 8 reps' },
+      { exerciseSlug: 'knee_push_up', text: 'Knee Push-up: 4 reps' },
+      { exerciseSlug: 'incline_push_up', text: 'Incline Push-up: 6 reps' },
     ])
   })
 
@@ -123,7 +123,7 @@ describe('formatSummaryLines (history spec AC8, AC14)', () => {
       ...set(position, 1, 20),
       exerciseSlug: timed[position - 1]?.exerciseSlug ?? '',
     }))
-    expect(formatSummaryLines(timed, sets, catalog)).toEqual([
+    expect(formatSummaryLines(timed, sets, catalog).map((line) => line.text)).toEqual([
       'Split Squat: 20 reps each side',
       'Plank: 20 s',
       'Side Plank: 20 s each side',

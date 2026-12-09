@@ -1,0 +1,34 @@
+/* Stroke widths stay constant at any size (thumbnail or demo). */
+.figure {
+  display: block;
+  height: 100%;
+  aspect-ratio: 3 / 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.figure * {
+  vector-effect: non-scaling-stroke;
+}
+
+.body {
+  stroke: var(--color-text);
+  stroke-width: var(--figure-stroke-width);
+}
+
+.far {
+  stroke: var(--color-text-muted);
+  stroke-width: var(--figure-stroke-width);
+}
+
+.prop,
+.floor {
+  stroke: var(--color-text-muted);
+  stroke-width: var(--figure-detail-width);
+}
+
+.accent {
+  stroke: var(--color-accent);
+  stroke-width: var(--figure-detail-width);
+}

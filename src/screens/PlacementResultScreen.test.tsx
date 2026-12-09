@@ -64,3 +64,22 @@ describe('PlacementResultScreen (spec AC26–AC29)', () => {
     expect(await screen.findByText('3 days a week · about 40 min')).toBeInTheDocument()
   })
 })
+
+describe('PlacementResultScreen: exercise thumbnails (exercise illustrations AC5, AC9)', () => {
+  it("shows each day exercise's thumbnail before its name", async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })
+    renderRoute('/onboarding/result')
+    const dayA = await screen.findByRole('region', { name: 'Workout A: Push, legs and hips' })
+    const items = within(dayA).getAllByRole('listitem')
+    expect(items.map((li) => within(li).getByTestId('exercise-thumbnail').dataset.exercise)).toEqual([
+      'bodyweight_squat',
+      'knee_push_up',
+      'glute_bridge',
+      'superman',
+      'plank',
+    ])
+    expect(items.map((li) => li.textContent)).toEqual(['Bodyweight Squat', 'Knee Push-up', 'Glute Bridge', 'Superman', 'Plank'])
+    const dayB = screen.getByRole('region', { name: 'Workout B: Push, legs and core' })
+    expect(within(dayB).getAllByTestId('exercise-thumbnail')).toHaveLength(6)
+  })
+})

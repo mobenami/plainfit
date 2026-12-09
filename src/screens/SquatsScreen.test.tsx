@@ -111,3 +111,21 @@ describe('SquatsScreen (spec AC12–AC16)', () => {
     expect(await screen.findByRole('spinbutton', { name: 'Push-ups done' })).toHaveValue(3)
   })
 })
+
+describe('SquatsScreen: demo (exercise illustrations AC17a–AC17c)', () => {
+  const demo = () => screen.getByRole('img', { name: 'How to do Bodyweight Squat' })
+
+  it('shows the squat demo before, during and after the countdown, and while entering the count', async () => {
+    const { user } = await openSquats()
+    expect(demo()).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start timer' }))
+    expect(screen.getByRole('timer', { name: 'Time left' })).toHaveTextContent('60 s')
+    expect(demo()).toBeInTheDocument()
+    advance(60_000)
+    expect(screen.getByText("Time's up")).toBeInTheDocument()
+    expect(demo()).toBeInTheDocument()
+    await setStepper(user, 'Squats done', 20)
+    expect(demo()).toBeInTheDocument()
+    expect(playTone).toHaveBeenCalledTimes(1)
+  })
+})

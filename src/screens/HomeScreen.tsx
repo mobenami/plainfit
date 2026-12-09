@@ -2,6 +2,7 @@ import { Form, Link, useActionData, useFetcher, useLoaderData, useNavigate, useN
 import { DISMISS_RETEST_INTENT, type HomeActionData, type HomeData } from '../app/loaders'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
+import { ExerciseThumbnail } from '../components/ExerciseThumbnail'
 import { WorkoutLines } from '../components/WorkoutLines'
 import { unlockAudio } from '../platform/feedback'
 import styles from './HomeScreen.module.css'
@@ -93,7 +94,8 @@ export function HomeScreen() {
         <p>Next workout: {nextWorkout}</p>
         <ul className={styles.exercises} aria-label="Next workout exercises">
           {nextExercises.map((exercise) => (
-            <li key={exercise.slug}>
+            <li key={exercise.slug} className={styles.exercise}>
+              <ExerciseThumbnail slug={exercise.slug} />
               {exercise.name}
               {exercise.isNew && (
                 <>
