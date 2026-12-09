@@ -132,3 +132,19 @@ describe('PlankScreen (spec AC17–AC20, AC25)', () => {
     expect(router.state.location.pathname).toBe('/onboarding/squats')
   })
 })
+
+describe('PlankScreen: demo (exercise illustrations AC17a, AC17b)', () => {
+  const demo = () => screen.getByRole('img', { name: 'How to do Plank' })
+
+  it('shows the plank demo before, during and after the hold, and while entering the seconds', async () => {
+    const { user } = await openPlank()
+    expect(demo()).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByRole('timer', { name: 'Time held' })).toBeInTheDocument()
+    expect(demo()).toBeInTheDocument()
+    advance(30_000)
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByRole('spinbutton', { name: 'Seconds held' })).toHaveValue(30)
+    expect(demo()).toBeInTheDocument()
+  })
+})

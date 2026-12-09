@@ -8,15 +8,29 @@
   gap: var(--space-6);
 }
 
+/* The pinned actions carry the bottom padding, so it stays under them while stuck. */
+.screen:has(> .actions) {
+  padding-bottom: 0;
+}
+
 .content {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
+/* Pinned to the bottom (thumb zone): content taller than the screen scrolls
+   under it. The shadow paints the safe-area strip below in the background
+   color, so scrolled content doesn't show there. */
 .actions {
+  position: sticky;
+  bottom: env(safe-area-inset-bottom);
+  z-index: 1;
   margin-top: auto;
+  padding-bottom: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  background: var(--color-bg);
+  box-shadow: 0 env(safe-area-inset-bottom) 0 var(--color-bg);
 }

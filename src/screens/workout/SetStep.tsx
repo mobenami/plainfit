@@ -1,9 +1,11 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
+import { ExerciseDemo } from '../../components/ExerciseDemo'
 import { Screen } from '../../components/Screen'
 import { Stepper } from '../../components/Stepper'
 import { Timer } from '../../components/Timer'
 import type { Exercise } from '../../data/catalog/types'
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { formatAmount } from '../../domain/workout'
 import { CuesToggle } from './CuesToggle'
 import { useTimedSet } from './useTimedSet'
@@ -34,6 +36,19 @@ export function SetStep(props: SetStepProps) {
   const [reps, setReps] = useState(target)
   const targetLabelId = useId()
   const timed = useTimedSet(target, exercise.perSide, props.onCue)
+  const timerRef = useRef<HTMLDivElement>(null)
+  const reducedMotion = usePrefersReducedMotion()
+
+  // With the demo above it, a running countdown can fall behind the pinned
+  // actions on a short screen: bring it into view when it starts, each side.
+  useEffect(() => {
+    if (timed.phase !== 'running') return
+    const element = timerRef.current
+    // jsdom has no scrolling.
+    if (element && typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' })
+    }
+  }, [timed.phase, timed.side, reducedMotion])
 
   const logButton = (result: number) => (
     <Button busy={props.busy} onClick={() => props.onLog(result)}>
@@ -99,6 +114,7 @@ export function SetStep(props: SetStepProps) {
         <h1 className={styles.heading}>{exercise.name}</h1>
         <p className={styles.muted}>Level {exercise.level}</p>
       </div>
+      <ExerciseDemo slug={exercise.slug} />
       <div className={styles.targetBox}>
         <p id={targetLabelId} className={styles.targetLabel}>
           Target
@@ -113,7 +129,9 @@ export function SetStep(props: SetStepProps) {
       )}
       {/* While the right side waits to start, the left side's countdown is hidden. */}
       {seconds && timed.timerShown && timed.phase !== 'ready' && (
-        <Timer label="Time left" seconds={timed.remaining} />
+        <div ref={timerRef}>
+          <Timer label="Time left" seconds={timed.remaining} />
+        </div>
       )}
       {seconds && timed.timeUp && timed.phase === 'done' && (
         <p className={styles.status}>Time&apos;s up</p>

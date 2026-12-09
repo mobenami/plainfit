@@ -1,0 +1,27 @@
+.demo {
+  position: relative;
+  align-self: center;
+  height: var(--demo-height);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+/* Overlaid on the demo's corner, so it adds no row (AC14). */
+.toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: var(--tap-target-min);
+  min-height: var(--tap-target-min);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: var(--border-width) solid var(--color-text);
+  outline-offset: calc(-1 * var(--border-width));
+}

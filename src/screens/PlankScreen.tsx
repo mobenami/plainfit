@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { useOnboardingDraft } from '../app/useOnboardingDraft'
 import { Button } from '../components/Button'
+import { ExerciseDemo } from '../components/ExerciseDemo'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { Stepper } from '../components/Stepper'
@@ -69,6 +70,7 @@ export function PlankScreen({
         need to rest.
       </p>
       {cue && <p className={styles.cue}>{cue}</p>}
+      <ExerciseDemo slug="plank" />
       {stopwatch.status !== 'idle' && <Timer label="Time held" seconds={stopwatch.elapsedSec} />}
       {stopwatch.status === 'stopped' && (
         <PlacementForm

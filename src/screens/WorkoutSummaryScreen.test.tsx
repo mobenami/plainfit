@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../data/db'
 import {
@@ -118,5 +118,52 @@ describe('WorkoutSummaryScreen (spec AC26-AC28)', () => {
     const second = renderRoute('/workout/summary')
     await screen.findByRole('button', { name: 'Start workout' })
     expect(path(second.router)).toBe('/')
+  })
+})
+
+describe('WorkoutSummaryScreen: exercise thumbnails (exercise illustrations AC7, AC8)', () => {
+  const thumbnailOf = (element: HTMLElement) => within(element).getByTestId('exercise-thumbnail').dataset.exercise
+
+  it('shows a thumbnail on each line and the new variant on a level-up card', async () => {
+    await seedProgram(P1)
+    await playAndEnd({ 1: [9, 8], 2: [10, 10] })
+    renderRoute('/workout/summary')
+    const squat = await screen.findByText('Bodyweight Squat: 9, 8 reps')
+    expect(thumbnailOf(squat)).toBe('bodyweight_squat')
+    expect(thumbnailOf(screen.getByText('Knee Push-up: 10, 10 reps'))).toBe('knee_push_up')
+    const card = screen.getByTestId('level-change')
+    expect(thumbnailOf(card)).toBe('push_up')
+  })
+
+  it('shows the easier variant on a "Next time" card', async () => {
+    await seedProgram(P1)
+    await playAndEnd({ 1: [9, 9] }, async (id) => {
+      await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, new Date())
+    })
+    renderRoute('/workout/summary')
+    expect(thumbnailOf(await screen.findByTestId('level-change'))).toBe('incline_push_up')
+  })
+
+  it('shows the exercise on an extra-set card', async () => {
+    await seedProgram(ADVANCED)
+    await playAndEnd({ 4: [12, 12, 12] }, async (id) => {
+      for (const position of [1, 2, 3]) await skipExercise({ sessionId: id, position })
+    })
+    renderRoute('/workout/summary')
+    expect(thumbnailOf(await screen.findByTestId('level-change'))).toBe('elevated_single_leg_hip_thrust')
+  })
+
+  it('shows each variant of a switched slot on its own line', async () => {
+    await seedProgram(P1)
+    const now = new Date()
+    const id = await startSession(now)
+    await skipExercise({ sessionId: id, position: 1 })
+    await logSet({ sessionId: id, position: 2, setNumber: 1, result: 3 }, now)
+    await switchToEasier({ sessionId: id, position: 2, fromSlug: 'knee_push_up' }, now)
+    await logSet({ sessionId: id, position: 2, setNumber: 2, result: 6 }, now)
+    await endSession(id, now)
+    renderRoute('/workout/summary')
+    expect(thumbnailOf(await screen.findByText('Knee Push-up: 3 reps'))).toBe('knee_push_up')
+    expect(thumbnailOf(screen.getByText('Incline Push-up: 6 reps'))).toBe('incline_push_up')
   })
 })

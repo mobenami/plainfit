@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { completePushUps, renderRoute } from '../test/renderRoute'
+import { completePushUps, renderRoute, seedProgram } from '../test/renderRoute'
 
 describe('PushUpsScreen (spec AC9–AC11)', () => {
   it('shows the instruction, the push-up cue and a stepper at 0', async () => {
@@ -28,5 +28,22 @@ describe('PushUpsScreen (spec AC9–AC11)', () => {
     await user.click(await screen.findByRole('link', { name: 'Back' }))
     await screen.findByRole('button', { name: 'Start placement test' })
     expect(router.state.location.pathname).toBe('/onboarding')
+  })
+})
+
+describe('PushUpsScreen: demo (exercise illustrations AC17a, AC17b)', () => {
+  it('shows the push-up demo after the cue, with the stepper', async () => {
+    renderRoute('/onboarding/push-ups')
+    const image = await screen.findByRole('img', { name: 'How to do Push-up' })
+    const cue = screen.getByText('Body rigid, chest to fist height from floor, full lockout.')
+    expect(cue.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('spinbutton', { name: 'Push-ups done' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause demo' })).toBeInTheDocument()
+  })
+
+  it('shows the same demo in the retest', async () => {
+    await seedProgram({ pushUpsMax: 3, squats60s: 15, plankSec: 25 })
+    renderRoute('/retest/push-ups')
+    expect(await screen.findByRole('img', { name: 'How to do Push-up' })).toBeInTheDocument()
   })
 })

@@ -1,3 +1,4 @@
+import { ExerciseThumbnail } from '../../components/ExerciseThumbnail'
 import type { DayPlan } from '../../domain/program'
 import styles from './ProgramDays.module.css'
 
@@ -21,7 +22,12 @@ export function ProgramDays({ days, headingLevel = 3 }: { days: DayPlan[]; headi
           </Heading>
           <ol className={styles.exercises}>
             {day.exercises.map((exercise) => (
-              <li key={exercise.slug}>{exercise.name}</li>
+              <li key={exercise.slug}>
+                <span className={styles.exercise}>
+                  <ExerciseThumbnail slug={exercise.slug} />
+                  {exercise.name}
+                </span>
+              </li>
             ))}
           </ol>
         </section>

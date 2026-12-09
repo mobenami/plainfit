@@ -30,6 +30,18 @@
   background: var(--color-accent-surface);
 }
 
+.withThumbnail {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .cardTitle {
   font-weight: var(--font-weight-bold);
 }

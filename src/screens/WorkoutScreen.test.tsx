@@ -5,6 +5,7 @@ import { db } from '../data/db'
 import { getSoundOn } from '../data/settingsRepository'
 import * as workoutRepository from '../data/workoutRepository'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
+import { stubReducedMotion } from '../test/matchMedia'
 import { advance, renderRoute, seedProgram, setStepper, useTimerClock } from '../test/renderRoute'
 
 vi.mock('../platform/feedback', () => ({
@@ -520,5 +521,123 @@ describe('player: routing and wake lock (spec AC4, AC7)', () => {
     Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
     await openWith(P1, 'A', [])
     expect(request).toHaveBeenCalledWith('screen')
+  })
+})
+
+describe('player: exercise demo and thumbnails (exercise illustrations AC6, AC10–AC16)', () => {
+  const demo = () => screen.queryByRole('img', { name: /^How to do / })
+
+  it('shows the demo between the level and the target, and follows a too-hard switch (AC10, AC11)', async () => {
+    const { user } = await openWith(P1, 'A', [1])
+    expect(await heading('Knee Push-up')).toBeInTheDocument()
+    const image = screen.getByRole('img', { name: 'How to do Knee Push-up' })
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(screen.getByText(/^Level \d+$/).compareDocumentPosition(image) & following).toBeTruthy()
+    expect(image.compareDocumentPosition(target()) & following).toBeTruthy()
+
+    await click(user, 'Too hard / pain')
+    await user.click(screen.getByRole('button', { name: 'Switch to easier' }))
+    expect(await heading('Incline Push-up')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Incline Push-up' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'How to do Knee Push-up' })).not.toBeInTheDocument()
+  })
+
+  it('shows the demo before, during and after a timed set (AC16)', async () => {
+    useTimerClock()
+    const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
+    expect(await heading('Plank')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Plank' })).toBeInTheDocument()
+    await click(user, 'Start')
+    expect(screen.getByRole('timer', { name: 'Time left' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Plank' })).toBeInTheDocument()
+    advance(20_000)
+    expect(await screen.findByText("Time's up")).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Plank' })).toBeInTheDocument()
+  })
+
+  it('shows the demo on both sides of a per-side set (AC16)', async () => {
+    useTimerClock()
+    const { user } = await openWith(P2, 'B', [1, 2, 3, 4, 5])
+    expect(await screen.findByText('Left side')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Side Plank' })).toBeInTheDocument()
+    await click(user, 'Start')
+    advance(20_000)
+    expect(await screen.findByText('Right side')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'How to do Side Plank' })).toBeInTheDocument()
+  })
+
+  it('starts each set screen with the demo playing (AC14)', async () => {
+    const { user } = await startFromHome(P1)
+    await click(user, 'Pause demo')
+    expect(screen.getByRole('button', { name: 'Play demo' })).toHaveAttribute('aria-pressed', 'true')
+    await click(user, 'Log set')
+    await heading('Rest')
+    await click(user, 'Skip rest')
+    expect(await screen.findByText('Set 2 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause demo' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('shows the up-next thumbnail on rest, and no demo on rest or the rating step (AC6, AC16)', async () => {
+    const { user } = await startFromHome(P1)
+    await click(user, 'Log set')
+    await heading('Rest')
+    const upNext = screen.getByText('Up next: Bodyweight Squat, set 2 of 2')
+    expect(within(upNext).getByTestId('exercise-thumbnail')).toHaveAttribute('data-exercise', 'bodyweight_squat')
+    expect(demo()).not.toBeInTheDocument()
+    await click(user, 'Skip rest')
+    await click(user, 'Log set')
+    await heading('How did Bodyweight Squat feel?')
+    expect(demo()).not.toBeInTheDocument()
+    await click(user, 'Next exercise')
+    await heading('Rest')
+    expect(within(screen.getByText('Up next: Knee Push-up, set 1 of 2')).getByTestId('exercise-thumbnail')).toHaveAttribute(
+      'data-exercise',
+      'knee_push_up',
+    )
+  })
+
+  it('shows no demo on the "Finish workout" step (AC16)', async () => {
+    await seedProgram(P1)
+    const id = await workoutRepository.startSession(new Date())
+    for (const position of [1, 2, 3, 4, 5]) await workoutRepository.skipExercise({ sessionId: id, position })
+    renderRoute('/workout')
+    expect(await heading('Workout A: Push, legs and hips')).toBeInTheDocument()
+    expect(demo()).not.toBeInTheDocument()
+  })
+})
+
+describe('player: a running countdown scrolls into view (exercise illustrations AC12)', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  it('brings the timer into view when each side starts, not before', async () => {
+    useTimerClock()
+    const scrollIntoView = vi.fn()
+    Object.assign(Element.prototype, { scrollIntoView })
+    const { user } = await openWith(P2, 'B', [1, 2, 3, 4, 5])
+    expect(await screen.findByText('Left side')).toBeInTheDocument()
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    await click(user, 'Start')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(screen.getByRole('timer', { name: 'Time left' }))
+    advance(20_000)
+    expect(await screen.findByText('Right side')).toBeInTheDocument()
+    await click(user, 'Start')
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+  })
+
+  it('jumps without smooth scrolling under reduced motion', async () => {
+    useTimerClock()
+    const original = window.matchMedia
+    stubReducedMotion(true)
+    const scrollIntoView = vi.fn()
+    Object.assign(Element.prototype, { scrollIntoView })
+    const { user } = await openWith(P1, 'A', [1, 2, 3, 4])
+    await heading('Plank')
+    await click(user, 'Start')
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
+    window.matchMedia = original
   })
 })

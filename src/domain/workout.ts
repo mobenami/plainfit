@@ -108,15 +108,24 @@ export function summaryLines(plan: SessionPlanEntry[], sets: LoggedSet[]): Summa
  * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Shared by the
  * summary, home's last workout and the history detail (history spec AC8, AC14).
  */
+/** A summary line ready to show, with its exercise for the thumbnail (exercise illustrations AC7). */
+export interface FormattedLine {
+  exerciseSlug: string
+  text: string
+}
+
 export function formatSummaryLines(
   plan: SessionPlanEntry[],
   sets: LoggedSet[],
   catalog: Catalog,
-): string[] {
+): FormattedLine[] {
   return summaryLines(plan, sets).map((line) => {
     const exercise = catalog.exercises.find((e) => e.slug === line.exerciseSlug)
     if (!exercise) throw new Error(`No exercise with slug ${line.exerciseSlug}`)
-    return `${exercise.name}: ${line.results.join(', ')} ${formatUnit(exercise.measure, exercise.perSide)}`
+    return {
+      exerciseSlug: line.exerciseSlug,
+      text: `${exercise.name}: ${line.results.join(', ')} ${formatUnit(exercise.measure, exercise.perSide)}`,
+    }
   })
 }
 

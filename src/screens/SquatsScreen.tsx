@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { useOnboardingDraft } from '../app/useOnboardingDraft'
 import { Button } from '../components/Button'
+import { ExerciseDemo } from '../components/ExerciseDemo'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { Stepper } from '../components/Stepper'
@@ -89,6 +90,7 @@ export function SquatsScreen({
         running.
       </p>
       {cue && <p className={styles.cue}>{cue}</p>}
+      <ExerciseDemo slug="bodyweight_squat" />
       {status !== 'idle' && <Timer label="Time left" seconds={countdown.remaining} />}
       {status === 'finished' && <p className={styles.status}>Time&apos;s up</p>}
       {ended && (

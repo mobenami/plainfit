@@ -9,7 +9,7 @@ UI direction for PlainFit. Read this before building or changing any screen.
 ## Principles
 
 1. **Usable mid-workout.** The user is sweaty, out of breath, maybe holding a plank, with the phone on the floor a metre away. Big text for the one number that matters (target, rest countdown), big tap targets, one obvious next action. No precise taps, no typing during a set.
-2. **One thing at a time.** The workout player shows one exercise and one set. Secondary information (cues, the rest of the workout) is a tap away, not on screen.
+2. **One thing at a time.** The workout player shows one exercise and one set. Secondary information (cues, the rest of the workout) is a tap away, not on screen. The exception is the exercise demo: a small looping drawing is always shown, because it is how a new variant is learned.
 3. **Calm and plain.** Dark theme only, one accent color. The accent marks the primary action and progress, not decoration.
 4. **Honest progress.** Show real numbers from history (reps, seconds, levels, streak). No fake celebration; a level-up is worth one clear, short moment.
 5. **Safe by default.** The "Too hard / pain" path is always visible and never shamed. Stopping is a normal action.
@@ -19,16 +19,17 @@ UI direction for PlainFit. Read this before building or changing any screen.
 ## Layout patterns
 
 - **Phone first, portrait.** Single column, padding from tokens, safe-area insets respected (already in `global.css`).
-- **Thumb zone.** The primary action sits at the bottom of the screen, full width. Navigation and destructive actions sit away from it.
+- **Thumb zone.** The primary action sits at the bottom of the screen, full width. Navigation and destructive actions sit away from it. The bottom actions stay pinned while the content above them scrolls, so the primary action is always reachable on a short screen.
 - **Screen header.** One `h1` per screen. Back navigation is a top-left control with an accessible name.
-- **Workout player.** From top to bottom: progress (exercise x of y, set x of y), exercise name and level, the target as the largest text on screen, cues collapsed, result input, primary "Log set" action. Rest is a full-screen countdown with skip and +15 s.
-- **Lists** (history, program days): stacked cards with consistent gaps.
+- **Workout player.** From top to bottom: progress (exercise x of y, set x of y), exercise name and level, the exercise demo, the target as the largest text on screen, cues collapsed, result input, primary "Log set" action. When a timed set's countdown starts, it scrolls into view above the pinned actions. Rest is a full-screen countdown with skip and +15 s; its "Up next" line shows the next exercise's thumbnail.
+- **Placement test steps.** The intro text and cue, then the demo of the tested movement, then the timer or input.
+- **Lists** (history, program days): stacked cards with consistent gaps. Wherever exercises are listed (home's next workout, the program days, summary and history lines, level-change cards), each one has a thumbnail before its name.
 - **Larger screens.** Center a width-capped column. No separate desktop layout in v1.
 
 ## Components
 
 Each component lives in `src/components/`. Built:
-- **Screen**: the page frame. A single centered column (capped at `--content-max-width`) with an `actions` slot pinned to the bottom (thumb zone). Use it for every screen.
+- **Screen**: the page frame. A single centered column (capped at `--content-max-width`) with an `actions` slot pinned to the bottom (thumb zone). The actions are sticky: longer content scrolls under them, over a background-colored band. Use it for every screen.
 - **ScreenHeader**: the screen's single `h1`, with an optional top-left "Back" link (accessible name "Back", arrow hidden from screen readers). Use it on every step that has somewhere to go back to.
 - **Button**: `primary` (accent fill, full width) and `secondary` (outlined). One primary per screen, in the `Screen` actions. `busy` sets `aria-busy` and ignores taps, so an async action can't be double-submitted. Visible focus ring.
 - **Stepper**: a labelled whole-number input (role `spinbutton`) between large "Decrease" and "Increase" buttons (accessible names; − and + shown). Clamps to `min`/`max` (default 0–999); typed values outside the range are clamped. Focusing the field selects the number, so typing replaces it (no need to delete the 0 first). While editing, the field may be empty, so backspace works; an empty field counts as `min` and shows it again when the field loses focus. One per screen, so the button names stay unambiguous. In the workout player it is prefilled with the target, so a typical set is logged with a single tap.
@@ -36,6 +37,9 @@ Each component lives in `src/components/`. Built:
 - **Button** `danger` variant for stop and delete.
 - **Rating** (easy / good / hard): a three-option toggle group (`aria-pressed`).
 - **ConfirmDialog** for quitting a workout or deleting data. Focus starts on the safe option.
+- **ExerciseFigure**: the stick-figure drawing of one exercise. It is inline SVG built from pose data (`src/components/exerciseFigures/`), in a 3:2 frame, colored only by tokens. Near limbs use the text color and far limbs the muted color; a front or top-down view draws both sides in the text color. A drawing that doesn't exist renders an empty box of the same size.
+- **ExerciseThumbnail**: a still drawing, `--thumbnail-size` high, placed before an exercise's name. It is decorative and hidden from assistive technology, because the name sits beside it.
+- **ExerciseDemo**: the looping drawing on the set screen and the placement test steps, `--demo-height` high. It is an image named "How to do <exercise>", with a "Pause demo" / "Play demo" toggle on its corner. Under reduced motion it is a still picture with no toggle. Each new set screen starts it playing again.
 
 ## Tone of UI copy
 
@@ -73,6 +77,12 @@ Each component lives in `src/components/`. Built:
 - Always paired with vibration (where supported) and a visual change (the screen switches to the next set), so muted phones and iOS (no vibration API) still get a cue.
 - iOS only plays audio after a user gesture: unlock audio on the "Start workout" tap.
 - A sound on/off setting, on by default.
+
+### Exercise illustrations
+- **Drawn for PlainFit, not sourced.** Plain stick figures in the app's own style: no photos, video, GIFs or third-party image sets. They ship in the app's code, so they work offline and need no licenses.
+- **Silent loop.** The demo moves between 2 to 4 key positions, with a short hold on each, and loops; holds (planks, hollow holds) move from setup into the hold and stay there. There is no sound.
+- **Accent sparingly.** The accent marks only a meaningful detail, such as the diamond hand position or the towel in a door row. Floors and props (wall, chair, bench, door, table) use the muted color.
+- **Calm by default.** Respect `prefers-reduced-motion` from the first frame. The demo never pushes the target or the primary action off screen: its height is a token that shrinks on short screens.
 
 ### Level-up
 - **Shown in the end-of-workout summary, not mid-workout.** The new level applies from the next session, so there is no reason to interrupt a set.

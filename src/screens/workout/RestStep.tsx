@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Button } from '../../components/Button'
+import { ExerciseThumbnail } from '../../components/ExerciseThumbnail'
 import { Screen } from '../../components/Screen'
 import { Switch } from '../../components/Switch'
 import { Timer } from '../../components/Timer'
@@ -10,6 +11,8 @@ interface RestStepProps {
   restSec: number
   /** "Up next: <exercise name>, set <n> of <m>" */
   upNext: string
+  /** The up-next exercise, for its thumbnail (exercise illustrations AC6). */
+  upNextSlug: string
   soundOn: boolean
   soundFailed: boolean
   onSoundChange: (on: boolean) => void
@@ -44,7 +47,10 @@ export function RestStep(props: RestStepProps) {
     >
       <h1 className={styles.heading}>Rest</h1>
       <Timer label="Time left" seconds={countdown.remaining} />
-      <p className={styles.muted}>{props.upNext}</p>
+      <p className={`${styles.muted} ${styles.upNext}`}>
+        <ExerciseThumbnail slug={props.upNextSlug} />
+        {props.upNext}
+      </p>
       <Switch label="Sound" checked={props.soundOn} onChange={props.onSoundChange} />
       {props.soundFailed && (
         <p role="alert" className={styles.alert}>
