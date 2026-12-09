@@ -25,8 +25,11 @@ src/
                           submitting form and alerts, account/ the
                           sign-in form, check-email step, signed-in view and dialogs
   components/             shared UI: Screen, ScreenHeader, Button, Stepper, Timer,
-                          ConfirmDialog, RatingGroup, Switch, Checkbox, WorkoutLines
-  hooks/                  useCountdown, useStopwatch, useWakeLock, useSyncStatus, useSyncEvents
+                          ConfirmDialog, RatingGroup, Switch, Checkbox, WorkoutLines,
+                          ExerciseFigure, ExerciseThumbnail, ExerciseDemo; exerciseFigures/
+                          (stick-figure pose data per exercise, kinematics, SMIL timeline)
+  hooks/                  useCountdown, useStopwatch, useWakeLock, useSyncStatus, useSyncEvents,
+                          usePrefersReducedMotion
   platform/               browser-API wrappers: feedback.ts (tone, vibration)
   domain/                 pure product logic: placement.ts, program.ts, progression.ts, workout.ts,
                           history.ts, retest.ts, sync.ts, exerciseTypes.ts
@@ -155,7 +158,8 @@ Key model: **level per chain, target per slot.** One level per chain is shared b
 - `src/app/router.tsx` holds the route table, a data router with loaders and actions. Today: `/` (home with streak, next workout, last workout, the retest prompt and start/resume action, or redirect to `/onboarding`), `/onboarding` (layout holding the in-memory draft) with the intro, `exercises`, `push-ups`, `squats` and `plank` (each with the save action, since any can be last), `/onboarding/result`, `/exercises` (layout reusing `OnboardingLayout`) with the selection screen and `push-ups`, `squats` and `plank` (save action), `/workout` (player, one action with an `intent` per write), `/workout/summary`, `/history` (list and progress charts), `/history/:id` (one workout, read-only), `/retest` (layout reusing `OnboardingLayout`) with the intro, `push-ups`, `squats` and `plank` (save action), and `/retest/result`, and `/account` (sign-in or account view, with or without a program). A shared `errorElement` (`RouteError`) shows a load-error state; `hydrateFallbackElement` is an empty frame, never a spinner. See [onboarding](flows/onboarding-placement.md), [workout player](flows/workout-player.md), [home and history](flows/home-and-history.md), [placement retest](flows/placement-retest.md), [exercise types](flows/exercise-types.md) and [account and sync](flows/account-and-sync.md). `App.tsx` revalidates the open route after a pull changed local data and navigates to `/onboarding` when the account ended elsewhere.
 - The player derives its current step from saved data on every load, so resume needs no extra state; screens submit with `useFetcher` and the loader revalidates after each write.
 - Shared UI in `src/components/` (documented in `design-brief.md`); timers in `src/hooks/` are timestamp-based so a hidden tab loses no time; `src/platform/feedback.ts` wraps Web Audio and vibration.
-- Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`.
+- Styling: CSS Modules that use only the variables in `src/styles/tokens.css`. Dark theme, mobile-first, safe-area padding in `global.css`. `Screen`'s bottom actions are sticky on every screen, so content scrolls under them.
+- Exercise illustrations are UI drawing data, not catalog data: inline SVG built from pose records in `src/components/exerciseFigures/` (one per catalog slug, kept in step by a unit test), colored by tokens and animated with SMIL. They ship in the JS bundle, so they are precached and work offline, and are never stored or synced. See [workout player](flows/workout-player.md).
 
 ## Deployment (built)
 Cloudflare Workers Builds runs `npm run build` on every push and serves `dist/` as static assets, configured in `wrangler.jsonc`. There is no Worker script. `main` is deployed to production with `wrangler deploy`; other branches get preview URLs from `wrangler preview`, which requires the (empty) `previews` block. `not_found_handling: single-page-application` serves `index.html` for unknown paths, so client routes work. `public/_headers` sets `no-cache` on `sw.js`, `registerSW.js` and the manifest, and immutable caching on `/assets/*`. A hosted Supabase project is not set up yet: its URL and anon key (Cloudflare build variables), Google OAuth client, SMTP, email templates and redirect URLs are configured by hand, never pushed from the local `supabase/config.jsonc`.

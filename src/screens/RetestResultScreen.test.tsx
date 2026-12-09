@@ -100,3 +100,17 @@ describe('RetestResultScreen with a selection (exercise types spec AC25)', () =>
     expect(screen.queryByText(/Squats in 60 s/)).not.toBeInTheDocument()
   })
 })
+
+describe('RetestResultScreen: exercise thumbnails (exercise illustrations AC5)', () => {
+  it('shows the new variants in the day lists with their thumbnails', async () => {
+    await seedProgram(P1)
+    await saveRetest({ results: { pushUpsMax: 14, squats60s: 18, plankSec: 30 }, now })
+    renderRoute('/retest/result')
+    const dayA = await screen.findByRole('region', { name: 'Workout A: Push, legs and hips' })
+    expect(
+      within(dayA)
+        .getAllByRole('listitem')
+        .map((li) => within(li).getByTestId('exercise-thumbnail').dataset.exercise),
+    ).toEqual(['bodyweight_squat', 'push_up', 'glute_bridge', 'superman', 'plank'])
+  })
+})

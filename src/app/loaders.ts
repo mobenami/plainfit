@@ -9,7 +9,7 @@ import { formatWorkoutDate, newVariantSlugs, streak, type Streak } from '../doma
 import { testsFor } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
 import { dayExercises, dayLabel, workoutLabel, type DayPlan } from '../domain/program'
-import { formatSummaryLines } from '../domain/workout'
+import { formatSummaryLines, type FormattedLine } from '../domain/workout'
 import { parsePlacementForm } from './parsePlacementForm'
 
 export interface HomeData {
@@ -26,7 +26,7 @@ export interface HomeData {
   /** History spec AC4-AC6: the next workout's exercises in slot order. */
   nextExercises: { slug: string; name: string; isNew: boolean }[]
   /** History spec AC8: the most recently ended workout, or null (AC10). */
-  lastWorkout: { id: string; title: string; lines: string[] } | null
+  lastWorkout: { id: string; title: string; lines: FormattedLine[] } | null
   /** Retest spec AC1: show the retest prompt (never while a workout is in progress, never without tests). */
   retestDue: boolean
   /** Exercise types spec AC24: how many tests a retest runs (the prompt's wording). */

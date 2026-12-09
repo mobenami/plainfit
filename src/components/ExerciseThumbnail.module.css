@@ -1,0 +1,9 @@
+.thumbnail {
+  display: inline-block;
+  flex: none;
+  height: var(--thumbnail-size);
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  vertical-align: middle;
+}

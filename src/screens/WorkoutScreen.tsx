@@ -111,6 +111,7 @@ export function WorkoutScreen() {
         key={rest.id}
         restSec={rest.restSec}
         upNext={`Up next: ${exerciseBySlug(next.exerciseSlug).name}, set ${step.setNumber} of ${next.sets}`}
+        upNextSlug={next.exerciseSlug}
         soundOn={sound}
         soundFailed={soundFailed}
         onSoundChange={changeSound}

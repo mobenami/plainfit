@@ -10,3 +10,9 @@
   list-style: none;
   font-size: var(--font-size-lg);
 }
+
+.withThumbnail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -298,3 +298,31 @@ describe('HomeScreen: retest prompt (retest spec AC1, AC18)', () => {
     await waitFor(() => expect(prompt()).not.toBeInTheDocument())
   })
 })
+
+describe('HomeScreen: exercise thumbnails (exercise illustrations AC4, AC7, AC9)', () => {
+  it("shows each next exercise's thumbnail with the text unchanged, and none on the last workout", async () => {
+    await seedProgram(P1)
+    await playAndEnd(3, { 1: [9] })
+    fakeToday('2026-12-03T12:00:00.000Z')
+    renderRoute('/')
+    const list = await screen.findByRole('list', { name: 'Next workout exercises' })
+    const thumbnails = within(list)
+      .getAllByRole('listitem')
+      .map((li) => within(li).getByTestId('exercise-thumbnail').dataset.exercise)
+    expect(thumbnails).toEqual(['bodyweight_squat', 'knee_push_up', 'calf_raise', 'superman', 'dead_bug', 'knee_side_plank'])
+    expect(exerciseItems()).toEqual(['Bodyweight Squat', 'Knee Push-up', 'Calf Raise', 'Superman', 'Dead Bug', 'Knee Side Plank'])
+    expect(screen.getByRole('heading', { name: 'Last workout' })).toBeInTheDocument()
+    expect(screen.getAllByTestId('exercise-thumbnail')).toHaveLength(6)
+  })
+
+  it('keeps the "New" tag after the name', async () => {
+    await seedProgram(P1)
+    await endEmptyAfterTooHard(3)
+    fakeToday('2026-12-03T12:00:00.000Z')
+    renderRoute('/')
+    const list = await screen.findByRole('list', { name: 'Next workout exercises' })
+    const incline = within(list).getAllByRole('listitem')[1]
+    expect(incline?.textContent).toBe('Incline Push-up New')
+    expect(incline?.firstElementChild).toHaveAttribute('data-exercise', 'incline_push_up')
+  })
+})

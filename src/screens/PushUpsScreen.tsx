@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { useOnboardingDraft } from '../app/useOnboardingDraft'
 import { Button } from '../components/Button'
+import { ExerciseDemo } from '../components/ExerciseDemo'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { Stepper } from '../components/Stepper'
@@ -53,6 +54,7 @@ export function PushUpsScreen({
         can&apos;t do one, leave it at 0.
       </p>
       {cue && <p className={styles.cue}>{cue}</p>}
+      <ExerciseDemo slug="push_up" />
       <Stepper
         label="Push-ups done"
         value={count}

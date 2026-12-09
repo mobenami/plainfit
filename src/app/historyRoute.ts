@@ -6,7 +6,7 @@ import type { LevelChange } from '../domain/workout'
 import { testsFor } from '../domain/exerciseTypes'
 import { formatWorkoutDate, progressSeries, type ChainSeries } from '../domain/history'
 import { dayLabel } from '../domain/program'
-import { formatSummaryLines } from '../domain/workout'
+import { formatSummaryLines, type FormattedLine } from '../domain/workout'
 import { workoutTitle } from './loaders'
 
 export interface HistoryData {
@@ -48,7 +48,7 @@ export async function historyLoader(): Promise<HistoryData | Response> {
 export interface HistoryWorkoutData {
   label: string
   date: string
-  lines: string[]
+  lines: FormattedLine[]
   levelChanges: LevelChange[]
 }
 
