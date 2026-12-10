@@ -8,7 +8,6 @@ import {
   levelsForSelection,
   normalizeSelection,
   programChains,
-  retestTestsText,
   slotFor,
   testsFor,
   testsNeeded,
@@ -219,15 +218,5 @@ describe('levelsForSelection (AC17, AC19)', () => {
         catalog,
       }),
     ).toEqual([])
-  })
-})
-
-describe('retestTestsText (AC24)', () => {
-  it.each([
-    [['push-ups', 'squats', 'plank'], 'push-ups, squats in 60 seconds and a plank hold'],
-    [['plank', 'push-ups'], 'push-ups and a plank hold'],
-    [['squats'], 'squats in 60 seconds'],
-  ] as const)('%o → %s', (steps, text) => {
-    expect(retestTestsText(steps)).toBe(text)
   })
 })

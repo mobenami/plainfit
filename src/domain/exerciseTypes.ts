@@ -5,18 +5,18 @@
 
 import type { Catalog, PlacementTest, ProgramLevel, ProgramSlot } from '../data/catalog/types'
 
-/** The ten types in display order. Every type but Finishers is one chain. */
+/** The ten types in display order. Every type but Finishers is one chain. Labels live in src/i18n. */
 export const EXERCISE_TYPES = [
-  { id: 'push', label: 'Push' },
-  { id: 'shoulder', label: 'Shoulders' },
-  { id: 'squat', label: 'Squat' },
-  { id: 'hinge', label: 'Hips' },
-  { id: 'calves', label: 'Calves' },
-  { id: 'pull', label: 'Pull' },
-  { id: 'plank', label: 'Plank' },
-  { id: 'core_front', label: 'Front core' },
-  { id: 'side_plank', label: 'Side plank' },
-  { id: 'finishers', label: 'Finishers' },
+  { id: 'push' },
+  { id: 'shoulder' },
+  { id: 'squat' },
+  { id: 'hinge' },
+  { id: 'calves' },
+  { id: 'pull' },
+  { id: 'plank' },
+  { id: 'core_front' },
+  { id: 'side_plank' },
+  { id: 'finishers' },
 ] as const
 
 export type ExerciseType = (typeof EXERCISE_TYPES)[number]['id']
@@ -226,17 +226,4 @@ export function levelsForSelection(input: {
     added.push({ chain: slot.chain, level })
   }
   return added
-}
-
-const TEST_PHRASES: Record<PlacementStep, string> = {
-  'push-ups': 'push-ups',
-  squats: 'squats in 60 seconds',
-  plank: 'a plank hold',
-}
-
-/** AC24: "push-ups, squats in 60 seconds and a plank hold" for the given tests. */
-export function retestTestsText(steps: readonly PlacementStep[]): string {
-  const phrases = orderSteps(steps).map((s) => TEST_PHRASES[s])
-  if (phrases.length <= 1) return phrases.join('')
-  return `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}`
 }

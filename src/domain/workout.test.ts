@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
+import { catalogFor } from '../i18n/catalog'
+import { formatsFor } from '../i18n/formats'
 import {
   currentStep,
   formatAmount,
@@ -83,7 +85,17 @@ describe('formatAmount (spec AC6, AC26)', () => {
     [20, 'seconds', false, '20 s'],
     [20, 'seconds', true, '20 s each side'],
   ] as const)('%i %s per side %s → %s', (amount, measure, perSide, expected) => {
-    expect(formatAmount(amount, measure, perSide)).toBe(expected)
+    expect(formatAmount(amount, measure, perSide, formatsFor('en'))).toBe(expected)
+  })
+
+  // Hebrew language support spec AC12.
+  it.each([
+    [9, 'reps', false, '9 חזרות'],
+    [12, 'reps', true, '12 חזרות לכל צד'],
+    [20, 'seconds', false, '20 שנ׳'],
+    [20, 'seconds', true, '20 שנ׳ לכל צד'],
+  ] as const)('Hebrew: %i %s per side %s → %s', (amount, measure, perSide, expected) => {
+    expect(formatAmount(amount, measure, perSide, formatsFor('he'))).toBe(expected)
   })
 })
 
@@ -106,7 +118,7 @@ describe('summaryLines (spec AC26)', () => {
 describe('formatSummaryLines (history spec AC8, AC14; exercise illustrations AC7)', () => {
   it('writes each line with its unit and exercise, one per variant for a switched slot', () => {
     const sets = [set(1, 1, 9), set(1, 2, 8), set(2, 1, 4), set(2, 2, 6, null, 'incline_push_up')]
-    expect(formatSummaryLines(plan, sets, catalog)).toEqual([
+    expect(formatSummaryLines(plan, sets, catalog, formatsFor('en'))).toEqual([
       { exerciseSlug: 'bodyweight_squat', text: 'Bodyweight Squat: 9, 8 reps' },
       { exerciseSlug: 'knee_push_up', text: 'Knee Push-up: 4 reps' },
       { exerciseSlug: 'incline_push_up', text: 'Incline Push-up: 6 reps' },
@@ -123,7 +135,7 @@ describe('formatSummaryLines (history spec AC8, AC14; exercise illustrations AC7
       ...set(position, 1, 20),
       exerciseSlug: timed[position - 1]?.exerciseSlug ?? '',
     }))
-    expect(formatSummaryLines(timed, sets, catalog).map((line) => line.text)).toEqual([
+    expect(formatSummaryLines(timed, sets, catalog, formatsFor('en')).map((line) => line.text)).toEqual([
       'Split Squat: 20 reps each side',
       'Plank: 20 s',
       'Side Plank: 20 s each side',
@@ -131,7 +143,14 @@ describe('formatSummaryLines (history spec AC8, AC14; exercise illustrations AC7
   })
 
   it('returns no lines without sets', () => {
-    expect(formatSummaryLines(plan, [], catalog)).toEqual([])
+    expect(formatSummaryLines(plan, [], catalog, formatsFor('en'))).toEqual([])
+  })
+
+  it('writes Hebrew names and units with the Hebrew catalog and formats (Hebrew language support spec AC11, AC12)', () => {
+    const sets = [set(1, 1, 9), set(1, 2, 8)]
+    expect(formatSummaryLines(plan, sets, catalogFor('he'), formatsFor('he'))).toEqual([
+      { exerciseSlug: 'bodyweight_squat', text: 'סקוואט במשקל גוף: 9, 8 חזרות' },
+    ])
   })
 })
 

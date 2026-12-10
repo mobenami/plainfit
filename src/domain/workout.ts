@@ -2,6 +2,7 @@
 // plan and the sets logged so far, plus the text formats the player uses.
 
 import type { Catalog, Measure } from '../data/catalog/types'
+import type { TextFormats } from './textFormats'
 
 export type Rating = 'easy' | 'good' | 'hard'
 
@@ -68,15 +69,9 @@ export function isLastSlot(plan: SessionPlanEntry[], skipped: number[], position
   return remaining.length === 0
 }
 
-/** "reps", "reps each side", "s" or "s each side". */
-export function formatUnit(measure: Measure, perSide: boolean): string {
-  const unit = measure === 'reps' ? 'reps' : 's'
-  return perSide ? `${unit} each side` : unit
-}
-
-/** "9 reps", "12 reps each side", "20 s", "20 s each side". */
-export function formatAmount(amount: number, measure: Measure, perSide: boolean): string {
-  return `${amount} ${formatUnit(measure, perSide)}`
+/** "9 reps", "12 reps each side", "20 s", "20 s each side" (or the same in Hebrew). */
+export function formatAmount(amount: number, measure: Measure, perSide: boolean, formats: TextFormats): string {
+  return `${amount} ${formats.unit(measure, perSide)}`
 }
 
 export interface SummaryLine {
@@ -111,20 +106,22 @@ export interface FormattedLine {
 }
 
 /**
- * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Shared by the
+ * The summary's lines as text: "Bodyweight Squat: 9, 8 reps". Pass the catalog
+ * localized to the screen's language. Shared by the
  * summary, home's last workout and the history detail (history spec AC8, AC14).
  */
 export function formatSummaryLines(
   plan: SessionPlanEntry[],
   sets: LoggedSet[],
   catalog: Catalog,
+  formats: TextFormats,
 ): FormattedLine[] {
   return summaryLines(plan, sets).map((line) => {
     const exercise = catalog.exercises.find((e) => e.slug === line.exerciseSlug)
     if (!exercise) throw new Error(`No exercise with slug ${line.exerciseSlug}`)
     return {
       exerciseSlug: line.exerciseSlug,
-      text: `${exercise.name}: ${line.results.join(', ')} ${formatUnit(exercise.measure, exercise.perSide)}`,
+      text: `${exercise.name}: ${line.results.join(', ')} ${formats.unit(exercise.measure, exercise.perSide)}`,
     }
   })
 }

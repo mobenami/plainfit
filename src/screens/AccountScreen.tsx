@@ -4,12 +4,12 @@ import { ACCOUNT_INTENTS, type AccountActionData, type AccountData } from '../ap
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { useT } from '../hooks/useLanguage'
 import { useSyncStatus } from '../hooks/useSyncStatus'
 import styles from './AccountScreen.module.css'
 import { CheckEmailStep } from './account/CheckEmailStep'
 import { DeleteAccountDialog } from './account/DeleteAccountDialog'
 import { LinkConfirmDialog } from './account/LinkConfirmDialog'
-import { ERROR_TEXT } from './account/messages'
 import { SignedInView } from './account/SignedInView'
 import { SignInForm } from './account/SignInForm'
 import { SignOutDialog } from './account/SignOutDialog'
@@ -20,6 +20,8 @@ export function AccountScreen() {
   const actionData = useActionData<AccountActionData>()
   const navigation = useNavigation()
   const navigate = useNavigate()
+  const t = useT()
+  const errorText = t.account.errors
   const { pending } = useSyncStatus()
   const signOutFetcher = useFetcher()
   const deleteFetcher = useFetcher<AccountActionData>()
@@ -43,19 +45,19 @@ export function AccountScreen() {
     body = <SignedInView email={auth.email} onDelete={() => setDialog('delete')} />
     actions = (
       <Button variant="secondary" onClick={() => setDialog('sign-out')}>
-        Sign out
+        {t.account.signOut}
       </Button>
     )
   } else if (inProgress) {
-    body = <p>Finish or end your workout first. Then you can sign in.</p>
-    actions = <Button onClick={() => navigate('/workout')}>Resume workout</Button>
+    body = <p>{t.account.blocked}</p>
+    actions = <Button onClick={() => navigate('/workout')}>{t.common.resumeWorkout}</Button>
   } else if (actionData?.step === 'sent' && actionData.email) {
     // Email link spec AC1: the link finishes sign-in, so this step has no primary action.
     body = <CheckEmailStep email={actionData.email} />
   } else {
     body = (
       <>
-        <p>Sign in to back up your workouts and use them on your other devices. PlainFit works without an account.</p>
+        <p>{t.account.intro}</p>
         <SignInForm email={actionData?.email ?? ''} busy={busy(ACCOUNT_INTENTS.sendEmail)} />
       </>
     )
@@ -63,25 +65,25 @@ export function AccountScreen() {
       <Form method="post" className={styles.form}>
         <input type="hidden" name="intent" value={ACCOUNT_INTENTS.google} />
         <Button type="submit" busy={busy(ACCOUNT_INTENTS.google)}>
-          Continue with Google
+          {t.account.google}
         </Button>
       </Form>
     )
   }
 
-  const deleteError = deleteFetcher.state === 'idle' && deleteFetcher.data?.error ? ERROR_TEXT[deleteFetcher.data.error] : null
+  const deleteError = deleteFetcher.state === 'idle' && deleteFetcher.data?.error ? errorText[deleteFetcher.data.error] : null
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title="Account" backTo="/" />
+      <ScreenHeader title={t.account.title} backTo="/" />
       {shownError && (
         <div role="alert" className={styles.alert}>
-          <p>{ERROR_TEXT[shownError]}</p>
+          <p>{errorText[shownError]}</p>
           {downloadFailed && (
             <Form method="post" className={styles.form}>
               <input type="hidden" name="intent" value={ACCOUNT_INTENTS.retryDownload} />
               <Button type="submit" variant="secondary" busy={busy(ACCOUNT_INTENTS.retryDownload)}>
-                Try again
+                {t.common.tryAgain}
               </Button>
             </Form>
           )}
@@ -93,7 +95,7 @@ export function AccountScreen() {
           email={confirmEmail}
           localData={localData}
           busy={confirmFetcher.state !== 'idle'}
-          error={confirmError ? ERROR_TEXT[confirmError] : null}
+          error={confirmError ? errorText[confirmError] : null}
           onConfirm={() => void confirmFetcher.submit({ intent: ACCOUNT_INTENTS.confirmLink }, { method: 'post' })}
           onCancel={() => void cancelFetcher.submit({ intent: ACCOUNT_INTENTS.cancelLink }, { method: 'post' })}
         />

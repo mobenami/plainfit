@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AUTH_STORAGE_KEY } from '../sync/client'
 import { renderRoute } from '../test/renderRoute'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 describe('OnboardingIntroScreen (spec AC5)', () => {
   it('shows the intro and starts the placement test', async () => {
@@ -35,5 +36,27 @@ describe('OnboardingIntroScreen sign-in link (auth spec AC2)', () => {
     renderRoute('/onboarding')
     await screen.findByRole('button', { name: 'Start placement test' })
     expect(screen.queryByRole('link', { name: 'Already have an account? Sign in' })).not.toBeInTheDocument()
+  })
+})
+
+describe('OnboardingIntroScreen in Hebrew (Hebrew language support spec AC5, AC9)', () => {
+  it('shows the language button and the intro in Hebrew', async () => {
+    setDisplayedLanguage('he')
+    renderRoute('/onboarding')
+    expect(await screen.findByRole('heading', { level: 1, name: 'PlainFit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
+    expect(screen.getByText('אימוני משקל גוף בבית.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'התחל מבחן התאמה' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'בחר סוגי תרגילים' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'כבר יש לך חשבון? התחבר' })).toBeInTheDocument()
+  })
+
+  it('switches to Hebrew from the first screen, before the test (AC5, AC6)', async () => {
+    const { user } = renderRoute('/onboarding')
+    await user.click(await screen.findByRole('button', { name: 'עברית' }))
+    expect(await screen.findByRole('button', { name: 'התחל מבחן התאמה' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'התחל מבחן התאמה' }))
+    expect(await screen.findByRole('heading', { name: 'שכיבות סמיכה' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'חזרה' })).toBeInTheDocument()
   })
 })

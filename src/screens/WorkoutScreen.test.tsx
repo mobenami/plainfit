@@ -7,6 +7,7 @@ import * as workoutRepository from '../data/workoutRepository'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
 import { stubReducedMotion } from '../test/matchMedia'
 import { advance, renderRoute, seedProgram, setStepper, useTimerClock } from '../test/renderRoute'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 vi.mock('../platform/feedback', () => ({
   playTone: vi.fn(),
@@ -667,5 +668,55 @@ describe('player: a running countdown scrolls into view (exercise illustrations 
     await click(user, 'Restart')
     expect(screen.getByRole('timer', { name: 'Time left' })).toBeInTheDocument()
     expect(scrollIntoView).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('player in Hebrew (Hebrew language support spec AC9, AC10, AC12)', () => {
+  it('shows the set, rest, rating and dialogs in Hebrew with Hebrew names and units', async () => {
+    useTimerClock()
+    await seedProgram(P1)
+    const id = await workoutRepository.startSession(new Date())
+    expect(id).toBeTruthy()
+    setDisplayedLanguage('he')
+    const { user } = renderRoute('/workout')
+
+    expect(await heading('סקוואט במשקל גוף')).toBeInTheDocument()
+    expect(screen.getByText('תרגיל 1 מתוך 5')).toBeInTheDocument()
+    expect(screen.getByText('סט 1 מתוך 2')).toBeInTheDocument()
+    expect(screen.getByText('רמה 2')).toBeInTheDocument()
+    expect(screen.getByText('יעד')).toBeInTheDocument()
+    expect(target()).toHaveTextContent('9 חזרות')
+    expect(screen.getByRole('spinbutton', { name: 'חזרות שביצעת' })).toHaveValue(9)
+    expect(screen.getByRole('button', { name: 'קשה מדי / כאב' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'איך עושים סקוואט במשקל גוף' })).toBeInTheDocument()
+    await click(user, 'הצג דגשים')
+    expect(screen.getByText(/רגליים ברוחב הכתפיים/)).toBeVisible()
+
+    await click(user, 'רשום סט')
+    expect(await heading('מנוחה')).toBeInTheDocument()
+    expect(screen.getByRole('timer', { name: 'זמן שנותר' })).toHaveTextContent('60 שנ׳')
+    expect(screen.getByText('הבא בתור: סקוואט במשקל גוף, סט 2 מתוך 2')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'צליל' })).toBeInTheDocument()
+    await click(user, 'דלג על המנוחה')
+
+    expect(await screen.findByText('סט 2 מתוך 2')).toBeInTheDocument()
+    await click(user, 'רשום סט')
+    expect(await heading('איך הרגיש סקוואט במשקל גוף?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'טוב' })).toHaveAttribute('aria-pressed', 'true')
+
+    await click(user, 'לתרגיל הבא')
+    expect(await heading('מנוחה')).toBeInTheDocument()
+    await click(user, 'דלג על המנוחה')
+    expect(await heading('שכיבת סמיכה על הברכיים')).toBeInTheDocument()
+    await click(user, 'קשה מדי / כאב')
+    const dialog = await screen.findByRole('dialog', { name: 'לעבור לגרסה קלה יותר?' })
+    expect(within(dialog).getByText('הבא: שכיבת סמיכה בשיפוע.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'ביטול' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'ביטול' }))
+
+    await click(user, 'סיים אימון')
+    expect(await screen.findByRole('dialog', { name: 'לסיים את האימון?' })).toBeInTheDocument()
+    expect(screen.getByText('הסטים שרשמת נשמרו.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'המשך להתאמן' })).toBeInTheDocument()
   })
 })

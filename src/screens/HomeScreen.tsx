@@ -1,23 +1,13 @@
 import { Form, Link, useActionData, useFetcher, useLoaderData, useNavigate, useNavigation } from 'react-router'
 import { DISMISS_RETEST_INTENT, type HomeActionData, type HomeData } from '../app/loaders'
 import { Button } from '../components/Button'
+import { LanguageButton } from '../components/LanguageButton'
 import { Screen } from '../components/Screen'
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail'
 import { WorkoutLines } from '../components/WorkoutLines'
+import { useT } from '../hooks/useLanguage'
 import { unlockAudio } from '../platform/feedback'
 import styles from './HomeScreen.module.css'
-
-/** Exercise types spec AC24: the prompt's body by the number of tests a retest runs. */
-const RETEST_PROMPT: Record<number, string> = {
-  1: "A quick test checks that your program still fits. Your levels won't go down.",
-  2: "Two quick tests check that your program still fits. Your levels won't go down.",
-  3: "Three quick tests check that your program still fits. Your levels won't go down.",
-}
-
-const NOTES = {
-  deload: 'Deload week: one set fewer per exercise.',
-  'welcome-back': "Welcome back. Today's targets are a bit lighter.",
-} as const
 
 export function HomeScreen() {
   const {
@@ -32,6 +22,8 @@ export function HomeScreen() {
     retestDue,
     testCount,
   } = useLoaderData<HomeData>()
+  const t = useT()
+  const notes = { deload: t.home.deload, 'welcome-back': t.home.welcomeBack } as const
   // A fetcher, so "Not now" doesn't make "Start workout" busy or show its error.
   const dismiss = useFetcher<HomeActionData | null>()
   const dismissing = dismiss.state !== 'idle'
@@ -48,51 +40,54 @@ export function HomeScreen() {
         navigate('/workout')
       }}
     >
-      Resume workout
+      {t.common.resumeWorkout}
     </Button>
   ) : (
     <Form method="post" className={styles.form}>
       <Button type="submit" busy={starting} onClick={unlockAudio}>
-        Start workout
+        {t.home.startWorkout}
       </Button>
     </Form>
   )
 
   return (
     <Screen actions={actions}>
-      <h1 className={styles.title}>PlainFit</h1>
+      <LanguageButton>
+        <h1 className={styles.title}>PlainFit</h1>
+      </LanguageButton>
       <section className={styles.card}>
         <p className={styles.program}>{programName}</p>
         <p>
-          {streak.weeks > 0 && `${streak.weeks}-week streak · `}
-          {streak.thisWeek} of {perWeek} this week
+          {streak.weeks > 0 && t.home.streak(streak.weeks)}
+          {t.home.thisWeek(streak.thisWeek, perWeek)}
         </p>
       </section>
       {retestDue && (
         <section className={styles.card} aria-labelledby="home-retest">
           <h2 id="home-retest" className={styles.heading}>
-            Time for a placement retest
+            {t.home.retestHeading}
           </h2>
-          <p>{RETEST_PROMPT[testCount] ?? RETEST_PROMPT[3]}</p>
+          {/* Exercise types spec AC24: the prompt's body by the number of tests a retest runs. */}
+          <p>{t.home.retestPrompt(testCount)}</p>
           <Link to="/retest" className={styles.retestLink}>
-            Retake test
+            {t.home.retakeTest}
           </Link>
           <dismiss.Form method="post" className={styles.form}>
             <input type="hidden" name="intent" value={DISMISS_RETEST_INTENT} />
             <Button type="submit" variant="secondary" busy={dismissing}>
-              Not now
+              {t.home.notNow}
             </Button>
           </dismiss.Form>
           {dismiss.data?.error === 'dismiss-failed' && !dismissing && (
             <p role="alert" className={styles.alert}>
-              Couldn&apos;t save this on this device. Try again.
+              {t.home.dismissFailed}
             </p>
           )}
         </section>
       )}
       <section className={styles.card}>
-        <p>Next workout: {nextWorkout}</p>
-        <ul className={styles.exercises} aria-label="Next workout exercises">
+        <p>{t.home.nextWorkout(nextWorkout)}</p>
+        <ul className={styles.exercises} aria-label={t.home.nextWorkoutExercises}>
           {nextExercises.map((exercise) => (
             <li key={exercise.slug} className={styles.exercise}>
               <ExerciseThumbnail slug={exercise.slug} />
@@ -100,19 +95,19 @@ export function HomeScreen() {
               {exercise.isNew && (
                 <>
                   {' '}
-                  <span className={styles.tag}>New</span>
+                  <span className={styles.tag}>{t.home.newTag}</span>
                 </>
               )}
             </li>
           ))}
         </ul>
-        {note && <p className={styles.note}>{NOTES[note]}</p>}
-        {inProgress && <p className={styles.note}>Workout in progress</p>}
+        {note && <p className={styles.note}>{notes[note]}</p>}
+        {inProgress && <p className={styles.note}>{t.home.workoutInProgress}</p>}
       </section>
       {lastWorkout ? (
         <section className={styles.card} aria-labelledby="home-last-workout">
           <h2 id="home-last-workout" className={styles.heading}>
-            Last workout
+            {t.home.lastWorkout}
           </h2>
           <Link to={`/history/${lastWorkout.id}`} className={styles.link}>
             {lastWorkout.title}
@@ -120,20 +115,20 @@ export function HomeScreen() {
           <WorkoutLines lines={lastWorkout.lines} />
         </section>
       ) : (
-        <p className={styles.note}>No workouts yet. Start your first one.</p>
+        <p className={styles.note}>{t.common.noWorkoutsYet}</p>
       )}
       <Link to="/history" className={styles.historyLink}>
-        History
+        {t.home.history}
       </Link>
       <Link to="/exercises" className={styles.historyLink}>
-        Exercises
+        {t.home.exercises}
       </Link>
       <Link to="/account" className={styles.historyLink}>
-        Account
+        {t.home.account}
       </Link>
       {actionData?.error === 'start-failed' && (
         <p role="alert" className={styles.alert}>
-          Couldn&apos;t start the workout on this device. Try again.
+          {t.home.startFailed}
         </p>
       )}
     </Screen>

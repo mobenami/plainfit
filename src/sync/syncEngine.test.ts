@@ -7,6 +7,7 @@ import { getSavedProgram, saveOnboarding } from '../data/onboardingRepository'
 import { countPendingChanges, getSyncState } from '../data/syncRepository'
 import { endSession, getActiveSession, logSet, startSession } from '../data/workoutRepository'
 import { getExerciseTypes, saveExerciseTypes } from '../data/exerciseTypesRepository'
+import { adoptAccountLanguage, getDeviceLanguage, saveLanguage } from '../data/languageRepository'
 import { ALL_TYPES } from '../domain/exerciseTypes'
 import { assignProgram, type PlacementResults } from '../domain/placement'
 import { FakeServer } from '../test/fakeServer'
@@ -485,3 +486,149 @@ describe('exercise types selection sync (exercise types spec AC29)', () => {
   })
 })
 
+describe('language sync (Hebrew language support spec AC22, AC23, AC25, AC26)', () => {
+  const language = async (d: { db: PlainFitDb }) => {
+    // The app adopts a pulled choice after the sync; with no workout active it applies.
+    await adoptAccountLanguage(d.db)
+    return getDeviceLanguage(d.db)
+  }
+
+  it('AC22: A picks Hebrew at 10:00, B picks English at 10:05: both devices end in English', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+
+    vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
+    await saveLanguage('he', a.db)
+    vi.setSystemTime(new Date('2026-12-03T10:05:00.000Z'))
+    await saveLanguage('en', b.db)
+
+    await a.engine.sync()
+    await b.engine.sync()
+    await a.engine.sync()
+    expect(await language(a)).toBe('en')
+    expect(await language(b)).toBe('en')
+    expect(server.rows(USER, 'userLanguage')).toEqual([expect.objectContaining({ row: { language: 'en' } })])
+  })
+
+  it('a change on one device shows on the other after its next sync', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+
+    await saveLanguage('he', a.db)
+    await a.engine.sync()
+    await b.engine.sync()
+    expect(await language(b)).toBe('he')
+  })
+
+  it('AC23: first sign-in, only the account has a choice: the device takes it', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await saveLanguage('he', a.db)
+    await a.engine.syncAfterSignIn(USER)
+
+    const b = device(server)
+    await b.engine.syncAfterSignIn(USER)
+    expect(await language(b)).toBe('he')
+  })
+
+  it('AC23: first sign-in, only the device has a choice: it uploads, even onto an account with a program', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+
+    const b = device(server)
+    await onboard(b.db, P2, '2026-12-02T08:00:00.000Z')
+    await saveLanguage('he', b.db)
+    await b.engine.syncAfterSignIn(USER)
+    expect(server.rows(USER, 'userLanguage')).toEqual([expect.objectContaining({ row: { language: 'he' } })])
+    expect(await language(b)).toBe('he')
+  })
+
+  it('AC23: first sign-in, both have a choice: the later one wins on both', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
+    await saveLanguage('en', a.db)
+    await a.engine.syncAfterSignIn(USER)
+
+    const b = device(server)
+    vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
+    await saveLanguage('he', b.db)
+    await b.engine.syncAfterSignIn(USER)
+    await a.engine.sync()
+    expect(await language(a)).toBe('he')
+    expect(await language(b)).toBe('he')
+
+    // And an older device choice loses to a later account one.
+    const c = device(server)
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    await saveLanguage('en', c.db)
+    vi.setSystemTime(new Date('2026-12-03T11:00:00.000Z'))
+    await c.engine.syncAfterSignIn(USER)
+    expect(await language(c)).toBe('he')
+  })
+
+  it('AC23: first sign-in, neither has a choice: nothing is stored', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await a.engine.syncAfterSignIn(USER)
+    expect(server.rows(USER, 'userLanguage')).toEqual([])
+    expect(await language(a)).toBeNull()
+  })
+
+  it("AC25, AC26: after A signs out, the device keeps A's language; B with no choice keeps it and uploads nothing", async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    server.createUser('user-b')
+    const a = device(server)
+    await onboard(a.db, P1, '2026-12-01T08:00:00.000Z')
+    await saveLanguage('he', a.db)
+    await a.engine.syncAfterSignIn(USER)
+    await a.engine.signOutAndClear()
+    expect(await a.db.userLanguage.count()).toBe(0)
+    expect(await getDeviceLanguage(a.db)).toBe('he')
+
+    const asB = createSyncEngine({ remote: async () => server.remote('user-b'), db: a.db, untracked: a.untracked })
+    await asB.syncAfterSignIn('user-b')
+    expect(await language(a)).toBe('he')
+    expect(server.rows('user-b', 'userLanguage')).toEqual([])
+  })
+
+  it("AC26: B's own choice applies after A signed out on the same device", async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    server.createUser('user-b')
+    const other = device(server, 'user-b')
+    await saveLanguage('en', other.db)
+    await other.engine.syncAfterSignIn('user-b')
+
+    const a = device(server)
+    await saveLanguage('he', a.db)
+    await a.engine.syncAfterSignIn(USER)
+    await a.engine.signOutAndClear()
+    const asB = createSyncEngine({ remote: async () => server.remote('user-b'), db: a.db, untracked: a.untracked })
+    await asB.syncAfterSignIn('user-b')
+    expect(await language(a)).toBe('en')
+    expect(server.rows(USER, 'userLanguage')).toEqual([expect.objectContaining({ row: { language: 'he' } })])
+  })
+})

@@ -7,6 +7,7 @@ import { Timer } from '../../components/Timer'
 import type { Exercise } from '../../data/catalog/types'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { formatAmount } from '../../domain/workout'
+import { useFormats, useT } from '../../hooks/useLanguage'
 import { CuesToggle } from './CuesToggle'
 import { useTimedSet } from './useTimedSet'
 import styles from './Workout.module.css'
@@ -32,7 +33,8 @@ interface SetStepProps {
 export function SetStep(props: SetStepProps) {
   const { exercise, target } = props
   const seconds = exercise.measure === 'seconds'
-  const eachSide = exercise.perSide ? ' each side' : ''
+  const t = useT()
+  const formats = useFormats()
   const [reps, setReps] = useState(target)
   const targetLabelId = useId()
   const timed = useTimedSet(target, exercise.perSide, props.onCue)
@@ -57,12 +59,12 @@ export function SetStep(props: SetStepProps) {
 
   const logButton = (result: number) => (
     <Button busy={props.busy} onClick={() => props.onLog(result)}>
-      Log set
+      {t.workout.logSet}
     </Button>
   )
   const tooHard = (
     <Button variant="secondary" onClick={props.onTooHard}>
-      Too hard / pain
+      {t.workout.tooHard}
     </Button>
   )
 
@@ -78,7 +80,7 @@ export function SetStep(props: SetStepProps) {
     actions = (
       <>
         {tooHard}
-        <Button onClick={timed.stop}>Stop</Button>
+        <Button onClick={timed.stop}>{t.common.stop}</Button>
       </>
     )
   } else if (timed.phase === 'done') {
@@ -86,7 +88,7 @@ export function SetStep(props: SetStepProps) {
       <>
         {tooHard}
         <Button variant="secondary" onClick={timed.restart}>
-          Restart
+          {t.common.restart}
         </Button>
         {logButton(timed.held)}
       </>
@@ -95,7 +97,7 @@ export function SetStep(props: SetStepProps) {
     actions = (
       <>
         {tooHard}
-        <Button onClick={timed.start}>Start</Button>
+        <Button onClick={timed.start}>{t.common.start}</Button>
       </>
     )
   }
@@ -104,50 +106,46 @@ export function SetStep(props: SetStepProps) {
     <Screen actions={actions}>
       <div className={styles.topBar}>
         <button type="button" className={styles.endButton} onClick={props.onEnd}>
-          End workout
+          {t.workout.endWorkout}
         </button>
       </div>
       <div className={styles.progress}>
-        <p>
-          Exercise {props.exerciseNumber} of {props.exerciseCount}
-        </p>
-        <p>
-          Set {props.setNumber} of {props.setCount}
-        </p>
+        <p>{t.workout.exerciseOf(props.exerciseNumber, props.exerciseCount)}</p>
+        <p>{t.workout.setOf(props.setNumber, props.setCount)}</p>
       </div>
       <div>
         <h1 className={styles.heading}>{exercise.name}</h1>
-        <p className={styles.muted}>Level {exercise.level}</p>
+        <p className={styles.muted}>{t.workout.level(exercise.level)}</p>
       </div>
       <ExerciseDemo slug={exercise.slug} />
       <div className={styles.targetBox}>
         <p id={targetLabelId} className={styles.targetLabel}>
-          Target
+          {t.workout.target}
         </p>
         <output aria-labelledby={targetLabelId} className={styles.target} data-testid="set-target">
-          {formatAmount(target, exercise.measure, exercise.perSide)}
+          {formatAmount(target, exercise.measure, exercise.perSide, formats)}
         </output>
       </div>
       {exercise.cues && <CuesToggle cue={exercise.cues} />}
       {seconds && exercise.perSide && timed.phase !== 'done' && (
-        <p className={styles.side}>{timed.side === 'left' ? 'Left side' : 'Right side'}</p>
+        <p className={styles.side}>{timed.side === 'left' ? t.workout.leftSide : t.workout.rightSide}</p>
       )}
       {/* While the right side waits to start, the left side's countdown is hidden. */}
       {seconds && timed.timerShown && timed.phase !== 'ready' && (
         <div ref={timerRef}>
-          <Timer label="Time left" seconds={timed.remaining} />
+          <Timer label={t.common.timeLeft} seconds={timed.remaining} />
         </div>
       )}
       {seconds && timed.timeUp && timed.phase === 'done' && (
-        <p className={styles.status}>Time&apos;s up</p>
+        <p className={styles.status}>{t.common.timesUp}</p>
       )}
-      {!seconds && <Stepper label={`Reps done${eachSide}`} value={reps} onChange={setReps} />}
+      {!seconds && <Stepper label={t.workout.repsDone(exercise.perSide)} value={reps} onChange={setReps} />}
       {seconds && timed.phase === 'done' && (
-        <Stepper label={`Seconds held${eachSide}`} value={timed.held} onChange={timed.setHeld} />
+        <Stepper label={t.workout.secondsHeld(exercise.perSide)} value={timed.held} onChange={timed.setHeld} />
       )}
       {props.saveFailed && (
         <p role="alert" className={styles.alert}>
-          Couldn&apos;t save this set on this device. Try again.
+          {t.workout.setSaveFailed}
         </p>
       )}
     </Screen>

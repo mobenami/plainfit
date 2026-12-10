@@ -42,6 +42,7 @@ Single package at the repo root. Config comes from `.env.local` (copy `.env.exam
 - `src/domain/`: pure product logic: progression, placement, program assignment, deload and break rules.
 - `src/data/`: Dexie database, repositories, and the catalog JSON generated from the seed (`src/data/catalog/`).
 - `src/sync/`: Supabase client, auth and sync (milestone 5).
+- `src/i18n/`: languages (English, Hebrew): UI messages, catalog translations, text formats and the current-language store.
 - `src/styles/`: `tokens.css` and `global.css`.
 - `e2e/`: Playwright tests. `supabase/`: `config.jsonc`, `migrations/`, `seed.sql` (catalog data; schema in the `*_catalog.sql` migration), `tests/` (pgTAP).
 <!-- Why: the skills and reviewers check where code goes. Folders marked with a milestone don't exist yet; create them when that work lands, not before. -->

@@ -9,6 +9,7 @@ import {
   getPendingChanges,
   getSyncState,
   hasLocalData,
+  LANGUAGE_KEY,
   markPushed,
   PROGRAM_KEY,
   SELECTION_KEY,
@@ -323,3 +324,84 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
   })
 })
 
+describe('the language choice (Hebrew language support spec AC22, AC23, AC25)', () => {
+  const languageRecord = (language: 'en' | 'he', modifiedAt: string): SyncRecord => ({
+    table: 'userLanguage',
+    key: LANGUAGE_KEY,
+    modifiedAt,
+    row: { language },
+  })
+  const at = async (time: string, write: () => Promise<unknown>) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(time))
+    await write()
+    vi.useRealTimers()
+  }
+
+  it('pushes one language record, and none without a row', async () => {
+    const { tracked, untracked } = pair()
+    expect((await getPendingChanges(untracked)).records).toEqual([])
+    await tracked.userLanguage.put({ key: 'language', language: 'en' })
+    await tracked.userLanguage.put({ key: 'language', language: 'he' })
+    const { records } = await getPendingChanges(untracked)
+    expect(records.filter((r) => r.table === 'userLanguage')).toEqual([
+      expect.objectContaining({ key: LANGUAGE_KEY, row: { language: 'he' } }),
+    ])
+  })
+
+  it('applies a pulled choice (and only the choice: the device setting stays for adoption)', async () => {
+    const { untracked } = pair()
+    await untracked.settings.put({ key: 'language', value: 'en' })
+    const { changed } = await link(untracked, [languageRecord('he', '2026-12-01T08:00:00.000Z')])
+    expect(changed).toBe(true)
+    expect(await untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'he' }])
+    expect(await untracked.settings.get('language')).toEqual({ key: 'language', value: 'en' })
+  })
+
+  it('keeps a later local choice over an older pulled one, and its outbox entry (AC22)', async () => {
+    const { tracked, untracked } = pair()
+    await at('2026-12-03T10:05:00.000Z', () => tracked.userLanguage.put({ key: 'language', language: 'en' }))
+    await link(untracked, [languageRecord('he', '2026-12-03T10:00:00.000Z')])
+    expect(await untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'en' }])
+    expect((await untracked.syncOutbox.toArray()).map((e) => e.table)).toEqual(['userLanguage'])
+  })
+
+  it('a later pulled choice replaces an older pending one; a tie goes to the remote', async () => {
+    const later = pair()
+    await at('2026-12-03T10:00:00.000Z', () => later.tracked.userLanguage.put({ key: 'language', language: 'he' }))
+    await link(later.untracked, [languageRecord('en', '2026-12-03T10:05:00.000Z')])
+    expect(await later.untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'en' }])
+    expect(await later.untracked.syncOutbox.count()).toBe(0)
+
+    const tie = pair()
+    await at('2026-12-03T10:00:00.000Z', () => tie.tracked.userLanguage.put({ key: 'language', language: 'he' }))
+    await link(tie.untracked, [languageRecord('en', '2026-12-03T10:00:00.000Z')])
+    expect(await tie.untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'en' }])
+  })
+
+  it('ignores a pulled tombstone', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userLanguage.put({ key: 'language', language: 'he' })
+    await link(untracked, [{ table: 'userLanguage', key: LANGUAGE_KEY, modifiedAt: '2027-01-01T08:00:00.000Z', row: null }])
+    expect(await untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'he' }])
+  })
+
+  it('dropLocalProgram keeps the guest\'s choice and its pending change: the later choice wins (AC23)', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userPrograms.add({ id: 'guest', programSlug: 'intermediate_3x', startedAt: 's', nextDayCode: 'B' })
+    await tracked.userLanguage.put({ key: 'language', language: 'he' })
+    await link(untracked, [programRecord('A', '2026-12-01T08:00:00.000Z')], { dropLocalProgram: true })
+    expect(await untracked.userLanguage.toArray()).toEqual([{ key: 'language', language: 'he' }])
+    expect((await untracked.syncOutbox.toArray()).some((e) => e.table === 'userLanguage')).toBe(true)
+  })
+
+  it('clearAccountData clears the choice and keeps the device language (AC25)', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.settings.put({ key: 'language', value: 'he' })
+    await tracked.userLanguage.put({ key: 'language', language: 'he' })
+    await clearAccountData(untracked)
+    expect(await untracked.userLanguage.count()).toBe(0)
+    expect(await untracked.syncOutbox.count()).toBe(0)
+    expect(await untracked.settings.get('language')).toEqual({ key: 'language', value: 'he' })
+  })
+})

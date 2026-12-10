@@ -1,7 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AccountScreen } from '../screens/AccountScreen'
 import { ExerciseTypesScreen } from '../screens/ExerciseTypesScreen'
-import { EXERCISES_SAVE_ERROR } from '../screens/placement/types'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { HistoryWorkoutScreen } from '../screens/HistoryWorkoutScreen'
 import { HomeScreen } from '../screens/HomeScreen'
@@ -60,21 +59,21 @@ export const routes: RouteObject[] = [
             loader: retestStepLoader,
             action: retestAction,
             shouldRevalidate: retestStepShouldRevalidate,
-            element: <PushUpsScreen basePath="/retest" submitLabel="See my results" />,
+            element: <PushUpsScreen basePath="/retest" submitLabel="seeMyResults" />,
           },
           {
             path: 'squats',
             loader: retestStepLoader,
             action: retestAction,
             shouldRevalidate: retestStepShouldRevalidate,
-            element: <SquatsScreen basePath="/retest" submitLabel="See my results" />,
+            element: <SquatsScreen basePath="/retest" submitLabel="seeMyResults" />,
           },
           {
             path: 'plank',
             loader: retestStepLoader,
             action: retestAction,
             shouldRevalidate: retestStepShouldRevalidate,
-            element: <PlankScreen basePath="/retest" submitLabel="See my results" />,
+            element: <PlankScreen basePath="/retest" submitLabel="seeMyResults" />,
           },
         ],
       },
@@ -89,17 +88,17 @@ export const routes: RouteObject[] = [
           {
             path: 'push-ups',
             action: exercisesAction,
-            element: <PushUpsScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
+            element: <PushUpsScreen basePath="/exercises" submitLabel="save" saveError="exercises" />,
           },
           {
             path: 'squats',
             action: exercisesAction,
-            element: <SquatsScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
+            element: <SquatsScreen basePath="/exercises" submitLabel="save" saveError="exercises" />,
           },
           {
             path: 'plank',
             action: exercisesAction,
-            element: <PlankScreen basePath="/exercises" submitLabel="Save" saveErrorMessage={EXERCISES_SAVE_ERROR} />,
+            element: <PlankScreen basePath="/exercises" submitLabel="save" saveError="exercises" />,
           },
         ],
       },

@@ -4,7 +4,7 @@ import type { WorkoutActionData, WorkoutData, WorkoutIntent } from '../app/worko
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { catalog, exerciseAt, exerciseBySlug } from '../data/catalog'
 import { slotFor } from '../domain/exerciseTypes'
-import { workoutLabel } from '../domain/program'
+import { useCatalog, useFormats, useT } from '../hooks/useLanguage'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
 import { currentStep, isLastSlot, type Rating, type SessionPlanEntry } from '../domain/workout'
@@ -12,8 +12,6 @@ import { FinishStep } from './workout/FinishStep'
 import { RatingStep } from './workout/RatingStep'
 import { RestStep } from './workout/RestStep'
 import { SetStep } from './workout/SetStep'
-
-const SAVE_WORKOUT_FAILED = "Couldn't save your workout on this device. Try again."
 
 interface Pending {
   intent: WorkoutIntent
@@ -29,6 +27,11 @@ interface Pending {
 export function WorkoutScreen() {
   const { session, sets, soundOn } = useLoaderData<WorkoutData>()
   useWakeLock(true)
+  const t = useT()
+  const formats = useFormats()
+  // Names in the language on screen; logic (rest, slots) reads the plain catalog.
+  const shown = useCatalog()
+  const SAVE_WORKOUT_FAILED = t.workout.saveFailed
   const fetcher = useFetcher<WorkoutActionData>()
   const soundFetcher = useFetcher<WorkoutActionData>()
   const [pending, setPending] = useState<Pending | null>(null)
@@ -110,7 +113,7 @@ export function WorkoutScreen() {
       <RestStep
         key={rest.id}
         restSec={rest.restSec}
-        upNext={`Up next: ${exerciseBySlug(next.exerciseSlug).name}, set ${step.setNumber} of ${next.sets}`}
+        upNext={t.workout.upNext(exerciseBySlug(next.exerciseSlug, shown).name, step.setNumber, next.sets)}
         upNextSlug={next.exerciseSlug}
         soundOn={sound}
         soundFailed={soundFailed}
@@ -123,10 +126,10 @@ export function WorkoutScreen() {
 
   if (step.kind === 'set') {
     const entry = entryAt(step.position)
-    const exercise = exerciseBySlug(entry.exerciseSlug)
+    const exercise = exerciseBySlug(entry.exerciseSlug, shown)
     const last = isLast(entry.position)
     const lastSetOfSlot = step.setNumber === entry.sets
-    const easier = exercise.level > 1 ? exerciseAt(exercise.chain, exercise.level - 1) : null
+    const easier = exercise.level > 1 ? exerciseAt(exercise.chain, exercise.level - 1, shown) : null
     return (
       <>
         <SetStep
@@ -152,9 +155,9 @@ export function WorkoutScreen() {
         />
         {dialog === 'too-hard' && easier && (
           <ConfirmDialog
-            title="Switch to an easier variant?"
-            confirmLabel="Switch to easier"
-            cancelLabel="Cancel"
+            title={t.workout.easierTitle}
+            confirmLabel={t.workout.easierConfirm}
+            cancelLabel={t.common.cancel}
             busy={busy}
             error={failed === 'too-hard' ? SAVE_WORKOUT_FAILED : null}
             onCancel={closeDialog}
@@ -162,15 +165,15 @@ export function WorkoutScreen() {
               submit({ position: entry.position, fromSlug: exercise.slug }, { intent: 'too-hard' })
             }
           >
-            <p>If something hurts, stop. Sharp or lasting pain is a reason to rest.</p>
-            <p>Next: {easier.name}.</p>
+            <p>{t.workout.painNote}</p>
+            <p>{t.workout.easierNext(easier.name)}</p>
           </ConfirmDialog>
         )}
         {dialog === 'too-hard' && !easier && (
           <ConfirmDialog
-            title="Skip this exercise?"
-            confirmLabel="Skip exercise"
-            cancelLabel="Cancel"
+            title={t.workout.skipTitle}
+            confirmLabel={t.workout.skipConfirm}
+            cancelLabel={t.common.cancel}
             busy={busy}
             error={failed === 'skip' ? SAVE_WORKOUT_FAILED : null}
             onCancel={closeDialog}
@@ -181,22 +184,22 @@ export function WorkoutScreen() {
               )
             }
           >
-            <p>If something hurts, stop. Sharp or lasting pain is a reason to rest.</p>
-            <p>This is the easiest variant.</p>
+            <p>{t.workout.painNote}</p>
+            <p>{t.workout.easiest}</p>
           </ConfirmDialog>
         )}
         {dialog === 'end' && (
           <ConfirmDialog
-            title="End workout?"
-            confirmLabel="End workout"
-            cancelLabel="Keep going"
+            title={t.workout.endTitle}
+            confirmLabel={t.workout.endWorkout}
+            cancelLabel={t.workout.keepGoing}
             confirmVariant="danger"
             busy={busy}
             error={failed === 'end' ? SAVE_WORKOUT_FAILED : null}
             onCancel={closeDialog}
             onConfirm={() => submit({}, { intent: 'end' })}
           >
-            <p>{sets.length > 0 ? "Sets you've logged are saved." : 'Nothing is logged yet.'}</p>
+            <p>{sets.length > 0 ? t.workout.setsSaved : t.workout.nothingLogged}</p>
           </ConfirmDialog>
         )}
       </>
@@ -204,12 +207,12 @@ export function WorkoutScreen() {
   }
 
   if (step.kind === 'done') {
-    const day = catalog.programDays.find(
+    const day = shown.programDays.find(
       (d) => d.programSlug === session.programSlug && d.dayCode === session.dayCode,
     )
     return (
       <FinishStep
-        workoutLabel={day ? workoutLabel(day.dayCode, day.name) : 'Workout'}
+        workoutLabel={day ? formats.workoutLabel(day.dayCode, day.name) : t.workout.workout}
         busy={busy}
         saveFailed={failed === 'rate' || failed === 'skip' || failed === 'end'}
         onFinish={() => submit({}, { intent: 'end' })}
@@ -223,7 +226,7 @@ export function WorkoutScreen() {
   return (
     <RatingStep
       key={position}
-      exerciseName={exerciseBySlug(entry.exerciseSlug).name}
+      exerciseName={exerciseBySlug(entry.exerciseSlug, shown).name}
       last={last}
       busy={busy}
       saveFailed={failed === 'rate'}

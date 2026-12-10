@@ -1,11 +1,12 @@
-// Local records (camelCase) ↔ Supabase rows (snake_case) for the five synced
+// Local records (camelCase) ↔ Supabase rows (snake_case) for the synced
 // tables. Every timestamp from the server is normalized to toISOString() form:
 // PostgREST returns "…+00:00" with microseconds, while progression compares
 // ISO strings made on the device (auth plan: timestamps are normalized).
 
 import type { SyncCursor, SyncedTable } from '../data/db'
 import type { SyncRecord, SyncRowByTable } from '../data/syncRepository'
-import { PROGRAM_KEY, SELECTION_KEY } from '../data/syncRepository'
+import { LANGUAGE_KEY, PROGRAM_KEY, SELECTION_KEY } from '../data/syncRepository'
+import { isLanguage, type Language } from '../i18n/language'
 import { isExerciseType, isValidSelection, type ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
 
@@ -16,6 +17,7 @@ export const SERVER_TABLE: Record<SyncedTable, string> = {
   workoutSessions: 'workout_sessions',
   sets: 'sets',
   userExerciseTypes: 'user_exercise_types',
+  userLanguage: 'user_languages',
 }
 
 /** The column the pull orders by after server time, and the upsert's conflict target. */
@@ -26,6 +28,7 @@ export const SERVER_KEY: Record<SyncedTable, { column: string; onConflict: strin
   workoutSessions: { column: 'id', onConflict: 'id' },
   sets: { column: 'id', onConflict: 'id' },
   userExerciseTypes: { column: 'user_id', onConflict: 'user_id' },
+  userLanguage: { column: 'user_id', onConflict: 'user_id' },
 }
 
 /** A row as PostgREST returns it. Values are checked as they're read. */
@@ -79,6 +82,13 @@ function typesOf(row: ServerRow): ExerciseType[] {
   return value
 }
 
+/** The language, checked at the boundary: 'en' or 'he' (Hebrew language support plan). */
+function languageOf(row: ServerRow): Language {
+  const value = row.language
+  if (!isLanguage(value)) throw new Error('Column language has an unexpected value')
+  return value
+}
+
 function retestOf(value: unknown): NonNullable<SyncRowByTable['placementResults']['retest']> {
   if (
     !isObject(value) || !isObject(value.previous) || typeof value.fromProgramSlug !== 'string' ||
@@ -94,6 +104,7 @@ function retestOf(value: unknown): NonNullable<SyncRowByTable['placementResults'
 function keyOf(table: SyncedTable, row: ServerRow): string {
   if (table === 'userPrograms') return PROGRAM_KEY
   if (table === 'userExerciseTypes') return SELECTION_KEY
+  if (table === 'userLanguage') return LANGUAGE_KEY
   return str(row, SERVER_KEY[table].column)
 }
 
@@ -154,6 +165,8 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
       }
     case 'userExerciseTypes':
       return { types: typesOf(row) }
+    case 'userLanguage':
+      return { language: languageOf(row) }
   }
 }
 
@@ -219,6 +232,12 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
       // Never deleted locally (exercise types plan, decision 1), so never a tombstone.
       if (!r) throw new Error('The exercise types selection is never deleted on the server')
       return { ...base, types: r.types }
+    }
+    case 'userLanguage': {
+      const r = record.row
+      // Never deleted locally, so never a tombstone.
+      if (!r) throw new Error('The language choice is never deleted on the server')
+      return { ...base, language: r.language }
     }
   }
 }

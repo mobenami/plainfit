@@ -14,30 +14,17 @@ import {
   testsNeeded,
   type ExerciseType,
 } from '../domain/exerciseTypes'
+import { useT } from '../hooks/useLanguage'
 import styles from './ExerciseTypesScreen.module.css'
 import onboardingStyles from './Onboarding.module.css'
 import { PlacementAlerts } from './placement/PlacementAlerts'
 import { PLACEMENT_FORM_ID, PlacementForm } from './placement/PlacementForm'
-import { EXERCISES_SAVE_ERROR, RESULTS_SAVE_ERROR } from './placement/types'
 import { usePlacementSubmit } from './placement/usePlacementSubmit'
 
+// Copy comes from the messages by mode (Hebrew language support spec AC9).
 const MODES = {
-  onboarding: {
-    title: 'Choose your exercises',
-    line: 'Your workouts include only the types you pick. You can change this later.',
-    backTo: '/onboarding',
-    basePath: '/onboarding',
-    submitLabel: 'See my program',
-    saveError: RESULTS_SAVE_ERROR,
-  },
-  settings: {
-    title: 'Your exercises',
-    line: 'Your workouts include only the types you pick. Changes apply from your next workout.',
-    backTo: '/',
-    basePath: '/exercises',
-    submitLabel: 'Save',
-    saveError: EXERCISES_SAVE_ERROR,
-  },
+  onboarding: { backTo: '/onboarding', basePath: '/onboarding', submitLabel: 'seeMyProgram', saveError: 'results' },
+  settings: { backTo: '/', basePath: '/exercises', submitLabel: 'save', saveError: 'exercises' },
 } as const
 
 interface ExerciseTypesScreenProps {
@@ -47,6 +34,10 @@ interface ExerciseTypesScreenProps {
 
 export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
   const copy = MODES[mode]
+  const t = useT()
+  const text = t.exerciseTypesScreen
+  const title = mode === 'onboarding' ? text.onboardingTitle : text.settingsTitle
+  const line = mode === 'onboarding' ? text.onboardingLine : text.settingsLine
   const { setDraft, types } = useOnboardingDraft()
   const exercises = useRouteLoaderData<ExercisesData>('exercises')
   const [selected, setSelected] = useState<ExerciseType[]>(types)
@@ -86,22 +77,22 @@ export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
 
   const actions =
     tests.length > 0 ? (
-      <Button onClick={next}>Next</Button>
+      <Button onClick={next}>{t.common.next}</Button>
     ) : (
       <Button type="submit" form={PLACEMENT_FORM_ID} busy={submit.saving} onClick={guardSubmit}>
-        {submit.failed ? 'Try again' : copy.submitLabel}
+        {submit.failed ? t.common.tryAgain : t.placement.submit[copy.submitLabel]}
       </Button>
     )
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title={copy.title} backTo={copy.backTo} />
-      <p className={onboardingStyles.text}>{copy.line}</p>
+      <ScreenHeader title={title} backTo={copy.backTo} />
+      <p className={onboardingStyles.text}>{line}</p>
       <div className={styles.list}>
         {EXERCISE_TYPES.map((type) => (
           <Checkbox
             key={type.id}
-            label={type.label}
+            label={t.exerciseTypes[type.id]}
             checked={selected.includes(type.id)}
             onChange={(checked) => toggle(type.id, checked)}
           />
@@ -112,10 +103,10 @@ export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
       )}
       {triedInvalid && !valid && (
         <p role="alert" className={onboardingStyles.alert}>
-          Choose at least one exercise type besides Finishers.
+          {text.invalid}
         </p>
       )}
-      <PlacementAlerts failed={submit.failed} blocked={false} saveErrorMessage={copy.saveError} />
+      <PlacementAlerts failed={submit.failed} blocked={false} saveErrorMessage={t.placement.saveError[copy.saveError]} />
     </Screen>
   )
 }

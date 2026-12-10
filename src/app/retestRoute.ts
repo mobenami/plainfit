@@ -1,9 +1,9 @@
 import { redirect, type ActionFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router'
-import { catalog } from '../data/catalog'
+import { displayText } from '../i18n/display'
 import { getSavedProgram } from '../data/onboardingRepository'
 import { getLatestRetest, RetestBlockedError, saveRetest, type LatestRetest } from '../data/retestRepository'
 import { getActiveSession } from '../data/workoutRepository'
-import { retestTestsText, testsFor, type ExerciseType, type PlacementStep } from '../domain/exerciseTypes'
+import { testsFor, type ExerciseType, type PlacementStep } from '../domain/exerciseTypes'
 import { dayExercises, type DayPlan } from '../domain/program'
 import type { PlacementActionData } from './loaders'
 import { parsePlacementForm } from './parsePlacementForm'
@@ -31,7 +31,7 @@ export async function retestLoader(): Promise<RetestData | Response> {
     blocked: (await getActiveSession()) !== null,
     tests,
     types: saved.exerciseTypes,
-    testsText: retestTestsText(tests),
+    testsText: displayText().formats.testList(tests),
   }
 }
 
@@ -82,5 +82,6 @@ export async function retestResultLoader(): Promise<RetestResultData | Response>
   if (!saved) return redirect('/onboarding')
   const retest = await getLatestRetest()
   if (!retest) return redirect('/')
-  return { retest, days: dayExercises(saved.program.slug, saved.chainLevels, catalog, saved.exerciseTypes) }
+  const { catalog: shown, formats } = displayText()
+  return { retest, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes) }
 }

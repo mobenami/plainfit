@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
+import { initLanguage } from './i18n/initLanguage'
 import { prepareSync, startSync } from './sync/startSync'
 import './styles/tokens.css'
 import './styles/global.css'
@@ -18,6 +19,10 @@ try {
   // shared "Couldn't load your data on this device" state (AC28).
   if (!(error instanceof Error)) throw error
 }
+// The language before the first render, so nothing flashes in the other one
+// (Hebrew language support plan, "Boot"). Falls back to the browser's language
+// if IndexedDB can't open.
+await initLanguage()
 startSync()
 
 createRoot(root).render(

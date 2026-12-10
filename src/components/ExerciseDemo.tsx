@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { exerciseBySlug } from '../data/catalog'
+import { useCatalog, useT } from '../hooks/useLanguage'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { ExerciseFigure } from './ExerciseFigure'
 import styles from './ExerciseDemo.module.css'
@@ -14,7 +15,8 @@ export function ExerciseDemo({ slug }: { slug: string }) {
   const reducedMotion = usePrefersReducedMotion()
   const [paused, setPaused] = useState(false)
   const svgRef = useRef<SVGSVGElement>(null)
-  const name = exerciseBySlug(slug).name
+  const t = useT()
+  const name = exerciseBySlug(slug, useCatalog()).name
 
   const toggle = () => {
     const svg = svgRef.current
@@ -28,12 +30,12 @@ export function ExerciseDemo({ slug }: { slug: string }) {
 
   return (
     <div className={styles.demo}>
-      <ExerciseFigure ref={svgRef} slug={slug} animated={!reducedMotion} role="img" aria-label={`How to do ${name}`} />
+      <ExerciseFigure ref={svgRef} slug={slug} animated={!reducedMotion} role="img" aria-label={t.common.howToDo(name)} />
       {!reducedMotion && (
         <button
           type="button"
           className={styles.toggle}
-          aria-label={paused ? 'Play demo' : 'Pause demo'}
+          aria-label={paused ? t.common.playDemo : t.common.pauseDemo}
           aria-pressed={paused}
           onClick={toggle}
         >

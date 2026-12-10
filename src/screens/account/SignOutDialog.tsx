@@ -1,4 +1,5 @@
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { useT } from '../../hooks/useLanguage'
 
 interface SignOutDialogProps {
   /** AC23: some changes haven't been uploaded yet. */
@@ -10,20 +11,17 @@ interface SignOutDialogProps {
 
 /** AC22, AC23. Focus starts on "Cancel". */
 export function SignOutDialog({ unsynced, busy, onConfirm, onCancel }: SignOutDialogProps) {
+  const t = useT()
   return (
     <ConfirmDialog
-      title="Sign out?"
-      confirmLabel={unsynced ? 'Sign out anyway' : 'Sign out'}
-      cancelLabel="Cancel"
+      title={t.account.signOutTitle}
+      confirmLabel={unsynced ? t.account.signOutAnyway : t.account.signOut}
+      cancelLabel={t.common.cancel}
       busy={busy}
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p>
-        {unsynced
-          ? "Some changes haven't synced yet. Signing out now loses them. Connect to the internet first to keep them."
-          : "Your workouts stay in your account. This device's copy is removed. Sign in again to see them here."}
-      </p>
+      <p>{unsynced ? t.account.signOutUnsynced : t.account.signOutBody}</p>
     </ConfirmDialog>
   )
 }
