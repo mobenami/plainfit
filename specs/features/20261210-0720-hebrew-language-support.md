@@ -1,5 +1,7 @@
 # Hebrew language support
 
+<!-- Amended 2026-12-10 after QA: AC9 allows the Y/T/W/V shape letters; AC5 notes Home's second button. -->
+
 ## Summary
 PlainFit becomes available in Hebrew as well as English. All app text is translated, including the exercise catalog (exercise names, cues, program names and descriptions, day names). In Hebrew the layout runs right to left. A language button on Home and on the onboarding intro switches between the two languages in one tap. A first run follows the device's language. The choice is saved on the device and syncs to signed-in devices.
 
@@ -22,13 +24,13 @@ PlainFit becomes available in Hebrew as well as English. All app text is transla
 - **AC4** An existing user from before this feature who never chose a language follows rules AC1–AC2 too. The app stores no language for them until they choose one.
 
 ### The language button
-- **AC5** The language button is shown on Home (`/`) and on the onboarding intro (`/onboarding`) and nowhere else. It is not in the workout player, rest screen, summary, placement test steps, History, Exercises or Account.
+- **AC5** The language button is shown on Home (`/`) and on the onboarding intro (`/onboarding`) and nowhere else. It is not in the workout player, rest screen, summary, placement test steps, History, Exercises or Account. Home therefore has two buttons, "Start workout" (or "Resume workout") and the language button. This replaces the onboarding spec's check that "Start workout" is Home's only button.
 - **AC6** In English the button reads "עברית"; in Hebrew it reads "English" (see the UI contract). One tap switches the whole app to the other language at once, with no reload, and keeps the user on the same screen. A second tap switches back.
 - **AC7** After switching and reloading, the app opens in the chosen language. This works offline as well.
 - **AC8** The button has a visible focus ring, meets the minimum tap size, and is reachable with the keyboard.
 
 ### What is translated
-- **AC9** In Hebrew, every user-visible string is in Hebrew: headings, buttons, links, labels, accessible names (for example "Back", "Decrease", "Increase", "Pause demo", "How to do <exercise>", timer labels), messages, alerts, empty states, dialogs, the error page and the "Couldn't load your data on this device" state. The only Latin-script text left on any screen is: "PlainFit", the language button's "English", the user's email address, and the Google button's brand name "Google".
+- **AC9** In Hebrew, every user-visible string is in Hebrew: headings, buttons, links, labels, accessible names (for example "Back", "Decrease", "Increase", "Pause demo", "How to do <exercise>", timer labels), messages, alerts, empty states, dialogs, the error page and the "Couldn't load your data on this device" state. The only Latin-script text left on any screen is: "PlainFit", the language button's "English", the user's email address, the Google button's brand name "Google", and the shape letters of two catalog texts: Y, T and W in the Prone Y-T-W exercise (name "Y-T-W בשכיבה" and its cues) and V in the pike push-up cue ("בצורת V הפוכה"). Each letter names the shape the body makes, which a Hebrew letter can't.
 - **AC10** Catalog content is shown in the chosen language: all 37 exercise names and their cues, the 3 program names and descriptions, and the 6 day names. This applies wherever they appear: Home's next workout, the workout player, rest's "Up next", the summary and its level-change cards, History lines and detail, the progress chart's chain labels, the placement test steps and results, the retest result, and the Exercises screen.
 - **AC11** Translation is applied when text is shown, never stored. A workout logged in English shows in Hebrew in History (title, exercise names, units) after switching, and the other way round. Raw results (reps, seconds, ratings, levels) are unchanged.
 - **AC12** Units and numbers in Hebrew: "12 reps" → "12 חזרות", "30 s" → "30 שנ׳", "12 reps each side" → "12 חזרות לכל צד", "20 s each side" → "20 שנ׳ לכל צד". Digits stay Western (0–9).
