@@ -4,35 +4,10 @@ import { db, LANGUAGE_ROW_KEY, untrackedDb, type WorkoutSessionRow } from '../da
 import * as repository from '../data/languageRepository'
 import { chooseLanguage } from '../i18n/initLanguage'
 import { getLanguage, setDisplayedLanguage } from '../i18n/languageStore'
+import { fakeRouter } from '../test/fakeRouter'
 import { useLanguageWiring } from './useLanguageWiring'
 
 type Router = Parameters<typeof useLanguageWiring>[0]
-type RouterState = Router['state']
-type Listener = (state: RouterState) => void
-
-/** A router double: its state and subscribers, and a way to complete or start navigations. */
-function fakeRouter() {
-  const listeners = new Set<Listener>()
-  let key = 'initial'
-  // Safe: the hook reads only location.key and navigation.state.
-  const stateFor = (navigation: 'idle' | 'loading' | 'submitting') =>
-    ({ location: { key }, navigation: { state: navigation } }) as unknown as RouterState
-  const router = {
-    revalidate: vi.fn(async () => {}),
-    state: stateFor('idle'),
-    subscribe: (listener: Listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-  }
-  const emit = (navigation: 'idle' | 'loading' | 'submitting', nextKey = key) => {
-    key = nextKey
-    router.state = stateFor(navigation)
-    for (const listener of listeners) listener(router.state)
-  }
-  // Safe: the double has the three members the hook reads.
-  return { router: router as unknown as Router, revalidate: router.revalidate, emit }
-}
 
 function Probe({ router }: { router: Router }) {
   useLanguageWiring(router)
@@ -59,6 +34,16 @@ describe('useLanguageWiring (Hebrew language support plan)', () => {
     expect(revalidate).toHaveBeenCalledTimes(1)
     unmount()
     setDisplayedLanguage('en')
+    expect(revalidate).toHaveBeenCalledTimes(1)
+  })
+
+  it('a language change during a navigation reloads the route it lands on, after it lands', () => {
+    const { router, revalidate, emit } = fakeRouter()
+    render(<Probe router={router} />)
+    act(() => emit('loading', 'next'))
+    act(() => setDisplayedLanguage('he'))
+    expect(revalidate).not.toHaveBeenCalled()
+    act(() => emit('idle', 'next'))
     expect(revalidate).toHaveBeenCalledTimes(1)
   })
 
