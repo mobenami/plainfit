@@ -3,7 +3,7 @@
 
 import { adoptAccountLanguage, getDeviceLanguage, saveLanguage } from '../data/languageRepository'
 import { defaultLanguage, type Language } from './language'
-import { setDisplayedLanguage } from './languageStore'
+import { getLanguage, setDisplayedLanguage } from './languageStore'
 
 /**
  * Before the first render: the device's stored language, else the browser's
@@ -46,21 +46,24 @@ export async function chooseLanguage(language: Language): Promise<'saved' | 'sav
 /**
  * AC22-AC24: shows a choice that sync brought in, unless a workout is active.
  * Runs at boot, after a pull changed data and after each completed navigation.
- * Returns the language it switched to, or null if nothing changed.
+ * Returns true only if the language on screen changed: a choice adopted on
+ * the device can be the one already showing (a device that never chose, or a
+ * session whose save failed), and then nothing on screen reloads by itself.
  *
  * Best effort: if the device's data can't be read, the language on screen
  * stays as it is and the next trigger tries again. There is no UI state for
  * it: the screen is still usable, and any route reading the database shows
  * the shared load-error state itself.
  */
-export async function applyAccountLanguage(): Promise<Language | null> {
+export async function applyAccountLanguage(): Promise<boolean> {
   let adopted: Language | null
   try {
     adopted = await adoptAccountLanguage()
   } catch (error) {
     if (!(error instanceof Error)) throw error
-    return null
+    return false
   }
-  if (adopted !== null) setDisplayedLanguage(adopted)
-  return adopted
+  if (adopted === null || adopted === getLanguage()) return false
+  setDisplayedLanguage(adopted)
+  return true
 }

@@ -50,4 +50,14 @@ describe('useSyncEvents (auth spec AC16, AC24)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(revalidate).not.toHaveBeenCalled()
   })
+
+  it('still reloads when the pulled choice is adopted but is already on screen', async () => {
+    // A device that never chose shows English; the account's choice is English too.
+    await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'en' })
+    const { router, revalidate } = fakeRouter()
+    render(<Probe router={router} />)
+    act(() => emitSyncEvent('changed'))
+    await waitFor(() => expect(revalidate).toHaveBeenCalledTimes(1))
+    expect(getLanguage()).toBe('en')
+  })
 })

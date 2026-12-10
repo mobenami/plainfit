@@ -13,9 +13,10 @@ export function fakeRouter() {
   const listeners = new Set<Listener>()
   let key = 'initial'
   let initialized = true
-  // Safe: the hooks under test read only initialized, location.key and navigation.state.
+  let fetchers = new Map<string, { state: NavigationState }>()
+  // Safe: the hooks under test read only initialized, fetchers' states, location.key and navigation.state.
   const stateFor = (navigation: NavigationState) =>
-    ({ initialized, location: { key }, navigation: { state: navigation } }) as unknown as RouterState
+    ({ initialized, fetchers, location: { key }, navigation: { state: navigation } }) as unknown as RouterState
   const double = {
     revalidate: vi.fn(async () => {}),
     navigate: vi.fn(async () => {}),
@@ -27,10 +28,18 @@ export function fakeRouter() {
       }
     },
   }
-  /** `initialized: false` stands for the first load, whose loaders run before the router is initialized. */
-  const emit = (navigation: NavigationState, nextKey = key, options: { initialized?: boolean } = {}) => {
+  /**
+   * `initialized: false` stands for the first load, whose loaders run before
+   * the router is initialized; `fetcher` is the state of one fetcher.
+   */
+  const emit = (
+    navigation: NavigationState,
+    nextKey = key,
+    options: { initialized?: boolean; fetcher?: NavigationState } = {},
+  ) => {
     key = nextKey
     initialized = options.initialized ?? true
+    fetchers = new Map(options.fetcher ? [['f1', { state: options.fetcher }]] : [])
     double.state = stateFor(navigation)
     for (const listener of [...listeners]) listener(double.state)
   }

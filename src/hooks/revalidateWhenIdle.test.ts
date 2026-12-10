@@ -30,4 +30,16 @@ describe('revalidateWhenIdle', () => {
     emit('idle', 'home')
     expect(revalidate).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['submitting', 'loading'] as const)(
+    "waits out a fetcher that is %s (confirming an email link), so its redirect isn't dropped",
+    (fetcher) => {
+      const { router, revalidate, emit } = fakeRouter()
+      emit('idle', 'account', { fetcher })
+      revalidateWhenIdle(router)
+      expect(revalidate).not.toHaveBeenCalled()
+      emit('idle', 'home', { fetcher: 'idle' })
+      expect(revalidate).toHaveBeenCalledTimes(1)
+    },
+  )
 })

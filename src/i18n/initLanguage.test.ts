@@ -72,18 +72,26 @@ describe('applyAccountLanguage (AC22, AC24)', () => {
   it('shows a synced choice', async () => {
     await repository.saveLanguage('en')
     await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'he' })
-    expect(await applyAccountLanguage()).toBe('he')
+    expect(await applyAccountLanguage()).toBe(true)
     expect(getLanguage()).toBe('he')
   })
 
   it('keeps the language on screen when the device data cannot be read', async () => {
     vi.spyOn(repository, 'adoptAccountLanguage').mockRejectedValue(new Error('IndexedDB unavailable'))
-    expect(await applyAccountLanguage()).toBeNull()
+    expect(await applyAccountLanguage()).toBe(false)
+    expect(getLanguage()).toBe('en')
+  })
+
+  it('reports no switch when the adopted choice is the one already on screen', async () => {
+    // A device that never chose, showing English, adopts a synced English choice.
+    await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'en' })
+    expect(await applyAccountLanguage()).toBe(false)
+    expect(await repository.getDeviceLanguage()).toBe('en')
     expect(getLanguage()).toBe('en')
   })
 
   it('leaves the device alone when there is nothing to adopt', async () => {
-    expect(await applyAccountLanguage()).toBeNull()
+    expect(await applyAccountLanguage()).toBe(false)
     expect(await db.settings.get('language')).toBeUndefined()
   })
 })
