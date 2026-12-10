@@ -28,7 +28,7 @@ export function PlankScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, types, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
   const stopwatch = useStopwatch()
   const [seconds, setSeconds] = useState(0)
   const submit = usePlacementSubmit()
@@ -75,6 +75,7 @@ export function PlankScreen({
       {stopwatch.status === 'stopped' && (
         <PlacementForm
           types={types}
+          equipment={equipment}
           tests={tests}
           values={{ pushUps: draft.pushUps, squats: draft.squats, plankSec: seconds }}
           onSubmit={submit.onSubmit}

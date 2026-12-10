@@ -3,6 +3,7 @@
 // "English" and "Google" (AC9; messages.test.ts checks).
 
 import type { AuthErrorKind } from '../sync/authErrors'
+import type { Equipment } from '../data/catalog/types'
 import type { ExerciseType } from '../domain/exerciseTypes'
 import type { Messages } from './en'
 import type { Language } from './language'
@@ -32,6 +33,10 @@ const exerciseTypes: Record<ExerciseType, string> = {
   core_front: 'ליבה קדמית',
   side_plank: 'פלאנק צד',
   finishers: 'תרגילי סיום',
+}
+
+const equipment: Record<Equipment, string> = {
+  pull_up_bar: 'מוט מתח',
 }
 
 export const he: Messages = {
@@ -70,6 +75,7 @@ export const he: Messages = {
   },
   ratings: { easy: 'קל', good: 'טוב', hard: 'קשה' },
   exerciseTypes,
+  equipment,
   home: {
     startWorkout: 'התחל אימון',
     streak: (weeks) => (weeks === 1 ? 'רצף של שבוע · ' : `רצף של ${weeks} שבועות · `),
@@ -109,6 +115,8 @@ export const he: Messages = {
     settingsTitle: 'התרגילים שלך',
     settingsLine: 'האימונים שלך כוללים רק את הסוגים שתבחר. שינויים חלים מהאימון הבא.',
     invalid: 'בחר לפחות סוג תרגיל אחד מלבד תרגילי סיום.',
+    equipmentHeading: 'ציוד',
+    equipmentLine: 'סמן מה יש לך בבית.',
   },
   placement: {
     submit: { seeMyProgram: 'הצג את התוכנית שלי', seeMyResults: 'הצג את התוצאות שלי', save: 'שמור' },

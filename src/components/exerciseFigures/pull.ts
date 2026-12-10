@@ -6,6 +6,16 @@ import type { ExerciseFigureData } from './types'
 
 const mat = { kind: 'polygon' as const, points: [[44, 4], [76, 4], [76, 78], [44, 78]] as const }
 
+// Bar exercises (pull-up bar spec AC3) hang from a bar near the top of the
+// frame, facing right, knees bent behind so the feet stay off the floor.
+const bar = { kind: 'polyline' as const, points: [[36, 10], [90, 10]] as const }
+const hangingLegs = { angles: [100, 140] as const }
+const tuckedLegs = { angles: [110, 150] as const }
+/** Straight arms, shoulders relaxed: the bottom of every bar exercise. */
+const deadHang = pose({ hip: [60, 53], torso: -92, nearArm: { to: [64, 10], bend: 1 }, nearLeg: hangingLegs, nearToe: 140 })
+/** Chin over the bar, elbows bent down and forward. */
+const chinOver = pose({ hip: [58, 36], torso: -95, nearArm: { to: [62, 10], bend: 1 }, nearLeg: hangingLegs, nearToe: 140 })
+
 export const pullFigures: Record<string, ExerciseFigureData> = {
   superman: {
     still: 1,
@@ -53,5 +63,33 @@ export const pullFigures: Record<string, ExerciseFigureData> = {
       pose({ hip: [45, 64.5], torso: -15, nearArm: { to: [58, 38], bend: -1 }, nearLeg: { to: [18, 71], bend: -1 }, nearToe: -80 }),
       pose({ hip: [43.9, 62.9], torso: -24, head: -10, nearArm: { to: [58, 38], bend: -1 }, nearLeg: { to: [18, 71], bend: -1 }, nearToe: -70 }),
     ],
+  },
+  scapular_pull_up: {
+    // Arms stay almost straight; the shoulders pull down and lift the body a little.
+    floor: false,
+    props: [bar],
+    still: 1,
+    poses: [
+      deadHang,
+      pose({ hip: [60, 50], torso: -92, nearArm: { to: [64, 10], bend: 1 }, nearLeg: hangingLegs, nearToe: 140 }),
+    ],
+  },
+  negative_pull_up: {
+    // Starts at the top (jumped up, knees tucked) and lowers slowly.
+    floor: false,
+    props: [bar],
+    still: 0,
+    dwell: [0.3, 0.6],
+    durationSec: 4,
+    poses: [
+      pose({ hip: [58, 36], torso: -95, nearArm: { to: [62, 10], bend: 1 }, nearLeg: tuckedLegs, nearToe: 150 }),
+      deadHang,
+    ],
+  },
+  pull_up: {
+    floor: false,
+    props: [bar],
+    still: 1,
+    poses: [deadHang, chinOver],
   },
 }

@@ -72,6 +72,16 @@ describe('the spec UI contract strings, verbatim (Hebrew language support spec)'
     expect(hebrew).toBe(expectedHebrew)
   })
 
+  // Pull-up bar spec UI contract.
+  it.each([
+    [en.exerciseTypesScreen.equipmentHeading, 'Equipment', he.exerciseTypesScreen.equipmentHeading, 'ציוד'],
+    [en.exerciseTypesScreen.equipmentLine, 'Check what you have at home.', he.exerciseTypesScreen.equipmentLine, 'סמן מה יש לך בבית.'],
+    [en.equipment.pull_up_bar, 'Pull-up bar', he.equipment.pull_up_bar, 'מוט מתח'],
+  ])('pull-up bar: %s / %s', (english, expectedEnglish, hebrew, expectedHebrew) => {
+    expect(english).toBe(expectedEnglish)
+    expect(hebrew).toBe(expectedHebrew)
+  })
+
   it('the language button switches to the other language', () => {
     expect(en.language.switchTo.language).toBe('he')
     expect(he.language.switchTo.language).toBe('en')

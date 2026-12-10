@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
-import type { ProgramSlot } from '../data/catalog/types'
+import type { Equipment, ProgramSlot } from '../data/catalog/types'
 import { adaptedDaySlots } from './exerciseTypes'
 import {
   applyBreak,
@@ -189,6 +189,40 @@ describe('prescribeSlot (spec AC30-AC36)', () => {
     ).toEqual({ target: 6, baseSets: 2 })
   })
 
+  it('maxed at a top the bar has since raised keeps the extra set, with no reset (pull-up bar AC10)', () => {
+    // Table Inverted Row maxed at 5 sets without the bar, then the bar was checked.
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12, 12, 12, 12], baseSets: 5, topLevel: 5 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: 5 })
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12], baseSets: 2, topLevel: 5 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: 3 })
+  })
+
+  it('maxed below the top the last session had restarts the slot (a level up followed)', () => {
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12], baseSets: 3, topLevel: 8 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: beginnerPull.sets })
+  })
+
   it('uses the same rules for finishers and per-side slots (AC36)', () => {
     expect(
       prescribeSlot({
@@ -281,7 +315,7 @@ describe('planSession (spec AC30, AC37, AC38)', () => {
   }
 
   it('gives P1 Workout A its first plan', () => {
-    const plan = planSession(p1Slots.map(p1), { onBreak: false, deload: false }, catalog)
+    const plan = planSession(p1Slots.map(p1), { onBreak: false, deload: false, equipment: [] }, catalog)
     expect(plan.map((e) => [e.exerciseSlug, e.target, e.sets])).toEqual([
       ['bodyweight_squat', 9, 2],
       ['knee_push_up', 6, 2],
@@ -294,7 +328,7 @@ describe('planSession (spec AC30, AC37, AC38)', () => {
   it('reduces targets on a break and sets in a deload week, keeping the base', () => {
     const plan = planSession(
       [{ slot: beginnerSquat, level: 2, placementValue: null, last: last({ target: 10, results: [10, 10] }) }],
-      { onBreak: true, deload: true },
+      { onBreak: true, deload: true, equipment: [] },
       catalog,
     )
     expect(plan[0]).toMatchObject({ target: 9, sets: 1, baseSets: 2 })
@@ -419,7 +453,7 @@ describe('planSession and endOfSessionChanges with an added slot (exercise types
   it('planSession keeps the workout order, not position order', () => {
     const plan = planSession(
       adapted.map((s) => ({ slot: s, level: s.chain === 'hinge' ? 2 : 1, placementValue: null, last: null })),
-      { onBreak: false, deload: false },
+      { onBreak: false, deload: false, equipment: [] },
       catalog,
     )
     expect(plan.map((e) => [e.position, e.exerciseSlug, e.target, e.sets])).toEqual([
@@ -457,5 +491,95 @@ describe('planSession and endOfSessionChanges with an added slot (exercise types
       ['up', 103],
       ['extra-set', 8],
     ])
+  })
+})
+
+describe('progression with a pull-up bar (pull-up bar spec AC9-AC12, AC14)', () => {
+  // Advanced A: 3 pull, 4 sets, 6-12.
+  const advancedPull = slot('advanced_3x', 'A', 3)
+  const pullSet = (slug: string, result: number): LoggedSet => ({
+    slotPosition: 3,
+    exerciseSlug: slug,
+    setNumber: 1,
+    target: 0,
+    result,
+    rating: 'good',
+    createdAt: '2026-12-01T09:00:00.000Z',
+  })
+  const pullEntry = (over: Partial<SessionPlanEntry>): SessionPlanEntry => ({
+    position: 3,
+    chain: 'pull',
+    exerciseSlug: 'table_inverted_row',
+    baseSets: 4,
+    sets: 4,
+    target: 10,
+    ...over,
+  })
+  const end = (entry: SessionPlanEntry, results: number[]) =>
+    endOfSessionChanges(
+      {
+        plan: [entry],
+        slots: [advancedPull],
+        sets: results.map((r) => pullSet(entry.exerciseSlug, r)),
+        skipped: [],
+        recorded: [],
+      },
+      catalog,
+    )
+  const maxed = [12, 12, 12, 12]
+  const plan = (level: number, equipment: Equipment[], lastSession: LastSlotSession | null = null) =>
+    planSession([{ slot: advancedPull, level, placementValue: null, last: lastSession }], { onBreak: false, deload: false, equipment }, catalog)
+
+  it('stored 7 without the bar plans Table Inverted Row at target_min, with top 5 (AC12)', () => {
+    expect(plan(7, [])[0]).toMatchObject({ exerciseSlug: 'table_inverted_row', target: 6, sets: 4, topLevel: 5 })
+  })
+
+  it('stored 7 with the bar plans Negative Pull-up, with top 8', () => {
+    expect(plan(7, ['pull_up_bar'])[0]).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6, topLevel: 8 })
+  })
+
+  it('without the bar, a maxed level 5 earns +1 set at target_min next time (AC10)', () => {
+    expect(plan(5, [], last({ target: 12, results: maxed, baseSets: 4 }))[0]).toMatchObject({
+      exerciseSlug: 'table_inverted_row',
+      target: 6,
+      baseSets: 5,
+    })
+  })
+
+  it('level 5 maxed with the bar at the start levels up to Scapular Pull-up (AC9)', () => {
+    expect(end(pullEntry({ topLevel: 8 }), maxed)).toEqual({
+      levels: [{ chain: 'pull', level: 6 }],
+      changes: [{ kind: 'up', position: 3, chain: 'pull', fromSlug: 'table_inverted_row', toSlug: 'scapular_pull_up' }],
+    })
+  })
+
+  it('level 5 maxed without the bar at the start adds a set, even though the chain goes to 8 (AC10, AC14)', () => {
+    expect(end(pullEntry({ topLevel: 5 }), maxed)).toEqual({
+      levels: [],
+      changes: [{ kind: 'extra-set', position: 3, chain: 'pull', exerciseSlug: 'table_inverted_row', sets: 5 }],
+    })
+  })
+
+  it('a plan from before the bar (no topLevel) assumes no bar: level 5 maxed adds a set', () => {
+    expect(end(pullEntry({}), maxed).changes).toEqual([
+      { kind: 'extra-set', position: 3, chain: 'pull', exerciseSlug: 'table_inverted_row', sets: 5 },
+    ])
+  })
+
+  it('Pull-up (8) maxed adds a set: it is the top (AC11)', () => {
+    expect(end(pullEntry({ exerciseSlug: 'pull_up', topLevel: 8 }), maxed).changes).toEqual([
+      { kind: 'extra-set', position: 3, chain: 'pull', exerciseSlug: 'pull_up', sets: 5 },
+    ])
+  })
+
+  it('missed by 3 at target_min on Scapular Pull-up levels down to 5 (AC11)', () => {
+    expect(end(pullEntry({ exerciseSlug: 'scapular_pull_up', target: 6, topLevel: 8 }), [6, 6, 6, 3])).toEqual({
+      levels: [{ chain: 'pull', level: 5 }],
+      changes: [{ kind: 'down', position: 3, chain: 'pull', fromSlug: 'scapular_pull_up', toSlug: 'table_inverted_row' }],
+    })
+  })
+
+  it('a drop on the shown level 5 (stored 7, no bar) goes to 4 (AC12)', () => {
+    expect(end(pullEntry({ target: 6, topLevel: 5 }), [6, 6, 6, 3]).levels).toEqual([{ chain: 'pull', level: 4 }])
   })
 })

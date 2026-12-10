@@ -16,6 +16,7 @@ import type {
   ProgramLevel,
   ProgramSlot,
 } from './types.ts'
+import { EQUIPMENT } from '../../domain/equipment.ts'
 
 type SqlValue = string | number | boolean | null
 type Row = Record<string, SqlValue>
@@ -223,6 +224,8 @@ export function parseSeed(sql: string): Catalog {
     measure: oneOf(r, 'measure', MEASURES),
     perSide: bool(r, 'per_side'),
     cues: strOrNull(r, 'cues'),
+    // An insert without the column means no equipment (the column defaults to null).
+    equipment: r['equipment'] === undefined || r['equipment'] === null ? null : oneOf(r, 'equipment', EQUIPMENT),
   }))
   const programs: Program[] = byTable.programs.map((r) => ({
     slug: str(r, 'slug'),

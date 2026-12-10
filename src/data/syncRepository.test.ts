@@ -258,7 +258,7 @@ describe('hasLocalData (email link spec AC15)', () => {
 describe('the exercise types selection (exercise types spec AC29)', () => {
   // Built from strings; the cast is safe because each test passes known type ids.
   const selectionRecord = (types: string[], modifiedAt: string): SyncRecord =>
-    ({ table: 'userExerciseTypes', key: SELECTION_KEY, modifiedAt, row: { types } }) as SyncRecord
+    ({ table: 'userExerciseTypes', key: SELECTION_KEY, modifiedAt, row: { types, equipment: [], equipmentChangedAt: null } }) as SyncRecord
 
   it('pushes one selection record, and none without a row', async () => {
     const { tracked, untracked } = pair()
@@ -267,14 +267,14 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
     await tracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'] })
     const { records } = await getPendingChanges(untracked)
     expect(records.filter((r) => r.table === 'userExerciseTypes')).toEqual([
-      expect.objectContaining({ key: SELECTION_KEY, row: { types: ['push', 'pull'] } }),
+      expect.objectContaining({ key: SELECTION_KEY, row: { types: ['push', 'pull'], equipment: [], equipmentChangedAt: null } }),
     ])
   })
 
   it('applies a pulled selection, and a later local change wins over an older pulled one', async () => {
     const { tracked, untracked } = pair()
     await link(untracked, [selectionRecord(['squat'], '2026-12-01T08:00:00.000Z')])
-    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['squat'] }])
+    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['squat'], equipment: [], equipmentChangedAt: null }])
 
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
@@ -294,7 +294,7 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
     await tracked.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
     vi.useRealTimers()
     await link(untracked, [selectionRecord(['plank'], '2026-12-02T08:00:00.000Z')])
-    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['plank'] }])
+    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['plank'], equipment: [], equipmentChangedAt: null }])
   })
 
   it('ignores a pulled selection tombstone', async () => {
@@ -313,6 +313,50 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
     expect((await untracked.syncOutbox.toArray()).some((e) => e.table === 'userExerciseTypes')).toBe(false)
   })
 
+  // Pull-up bar spec AC17: the equipment travels with the selection, both ways.
+  it('pushes the equipment and its change time with the selection', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userExerciseTypes.put({
+      key: 'selection', types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: '2026-12-02T08:00:00.000Z',
+    })
+    const { records } = await getPendingChanges(untracked)
+    expect(records.filter((r) => r.table === 'userExerciseTypes')).toEqual([
+      expect.objectContaining({
+        row: { types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: '2026-12-02T08:00:00.000Z' },
+      }),
+    ])
+  })
+
+  it('treats a row saved before the bar as unchanged when the same selection is pulled with no equipment', async () => {
+    const { untracked } = pair()
+    await untracked.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
+    const { changed } = await applyRemote(
+      { expectUserId: USER, userId: USER, records: [selectionRecord(['pull'], '2026-12-02T08:00:00.000Z')], cursors: {} },
+      untracked,
+    )
+    expect(changed).toBe(false)
+    expect(await untracked.userExerciseTypes.get('selection')).toEqual({ key: 'selection', types: ['pull'] })
+  })
+
+  it('applies a pulled selection with the bar; a later pending local change still wins', async () => {
+    const { tracked, untracked } = pair()
+    const withBar = (modifiedAt: string): SyncRecord => ({
+      table: 'userExerciseTypes', key: SELECTION_KEY, modifiedAt,
+      row: { types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: modifiedAt },
+    })
+    await link(untracked, [withBar('2026-12-01T08:00:00.000Z')])
+    expect(await untracked.userExerciseTypes.get('selection')).toEqual({
+      key: 'selection', types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: '2026-12-01T08:00:00.000Z',
+    })
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    await tracked.userExerciseTypes.put({ key: 'selection', types: ['pull'], equipment: [], equipmentChangedAt: '2026-12-03T08:00:00.000Z' })
+    vi.useRealTimers()
+    await applyRemote({ expectUserId: USER, userId: USER, records: [withBar('2026-12-02T08:00:00.000Z')], cursors: {} }, untracked)
+    expect((await untracked.userExerciseTypes.get('selection'))?.equipment).toEqual([])
+  })
+
   it('dropLocalProgram keeps the account\'s pulled selection', async () => {
     const { tracked, untracked } = pair()
     await tracked.userPrograms.add({ id: 'guest', programSlug: 'intermediate_3x', startedAt: 's', nextDayCode: 'B' })
@@ -320,7 +364,7 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
     await link(untracked, [programRecord('A', '2026-12-01T08:00:00.000Z'), selectionRecord(['squat'], '2026-12-01T08:00:00.000Z')], {
       dropLocalProgram: true,
     })
-    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['squat'] }])
+    expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['squat'], equipment: [], equipmentChangedAt: null }])
   })
 })
 

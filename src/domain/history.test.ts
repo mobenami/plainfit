@@ -9,6 +9,7 @@ import {
   streak,
   type HistorySession,
 } from './history'
+import { ALL_TYPES } from './exerciseTypes'
 import { assignProgram } from './placement'
 import { dayExercises } from './program'
 
@@ -61,7 +62,7 @@ describe('streak (history spec AC1-AC3)', () => {
 describe('newVariantSlugs (history spec AC5-AC6)', () => {
   const startingLevels = assignProgram(P1, catalog).chainLevels
   const workoutB = (levels: { chain: string; level: number }[]): Exercise[] =>
-    dayExercises('beginner_3x', levels, catalog, formatsFor('en')).find((d) => d.dayCode === 'B')?.exercises ?? []
+    dayExercises('beginner_3x', levels, catalog, formatsFor('en'), ALL_TYPES, []).find((d) => d.dayCode === 'B')?.exercises ?? []
 
   it('tags nothing before the first level change', () => {
     const tagged = newVariantSlugs({

@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable, type Table } from 'dexie'
+import type { Equipment } from './catalog/types'
 import type { ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
 import type { Language } from '../i18n/language'
@@ -55,6 +56,10 @@ export const SELECTION_ROW_KEY = 'selection'
 export interface UserExerciseTypesRow {
   key: typeof SELECTION_ROW_KEY
   types: ExerciseType[]
+  /** The equipment the user has (pull-up bar spec). Missing: none. Not indexed. */
+  equipment?: Equipment[]
+  /** When `equipment` last changed, or null/missing if never (AC13). Not indexed. */
+  equipmentChangedAt?: string | null
 }
 
 export interface UserChainLevelRow {

@@ -21,7 +21,8 @@ import {
 } from '../domain/progression'
 import { adaptedDaySlots, slotFor } from '../domain/exerciseTypes'
 import { placementLevel } from '../domain/placement'
-import { selectionIn } from './exerciseTypesRepository'
+import { equipmentIn, selectionIn } from './exerciseTypesRepository'
+import { availableTopLevel, historySince, shownExercise } from '../domain/equipment'
 import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
 
 export interface SessionWithSets {
@@ -40,11 +41,16 @@ const PLACEMENT_FIELD: Record<
 
 /**
  * The placement result behind a chain's level: the test that set it (same
- * timestamp), while the level is still that test's placement level. A retest
+ * timestamp as the chain's history start, `since`), while the level is still
+ * that test's placement level. A retest
  * that left the chain alone doesn't take over its basis (retest spec AC11).
  */
-function placementValueFor(level: UserChainLevelRow, placements: PlacementResultRow[]): number | null {
-  const placement = placements.find((p) => p.takenAt === level.updatedAt)
+function placementValueFor(
+  level: UserChainLevelRow,
+  since: string,
+  placements: PlacementResultRow[],
+): number | null {
+  const placement = placements.find((p) => p.takenAt === since)
   if (!placement) return null
   if (placementLevel(level.chain, placement, catalog.placementRules) !== level.level) return null
   const rule = catalog.placementRules.find((r) => r.chain === level.chain)
@@ -54,7 +60,10 @@ function placementValueFor(level: UserChainLevelRow, placements: PlacementResult
 /**
  * The slot's last session in its counting history: same program, day and
  * position, an ended session that didn't skip the slot, sets at the chain's
- * current exercise logged since the chain's level last changed.
+ * current exercise logged since `levelSince` (when the chain's level last
+ * changed). `sessionsFrom`, when set, is an equipment change that restarted
+ * the chain (pull-up bar spec AC13): a session that started before it is
+ * left out whole, so a toggle during a workout never leaves part of it.
  */
 function lastSlotSession(
   ended: WorkoutSessionRow[],
@@ -62,9 +71,11 @@ function lastSlotSession(
   position: number,
   exerciseSlug: string,
   levelSince: string,
+  sessionsFrom: string | null,
 ): LastSlotSession | null {
   for (const session of ended) {
     if (session.skipped.includes(position)) continue
+    if (sessionsFrom !== null && session.startedAt < sessionsFrom) continue
     const sets = (setsBySession.get(session.id) ?? [])
       .filter(
         (s) =>
@@ -81,6 +92,8 @@ function lastSlotSession(
       rating: first.rating,
       baseSets: entry.baseSets,
       tooHard: session.levelChanges.some((c) => c.kind === 'too-hard' && c.position === position),
+      // A plan from before the bar assumed none (as endOfSessionChanges does).
+      topLevel: entry.topLevel ?? availableTopLevel(catalog, entry.chain, []),
     }
   }
   return null
@@ -151,15 +164,21 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
 
       // The day as adapted to the selection, in workout order (exercise types spec AC13).
       const types = await selectionIn(database)
+      // The exercise each slot shows with the user's equipment (pull-up bar spec AC12).
+      const { equipment, equipmentChangedAt } = await equipmentIn(database)
       const slots = adaptedDaySlots(program.programSlug, program.nextDayCode, types, catalog).map((slot) => {
         const levelRow = levels.find((l) => l.chain === slot.chain)
         if (!levelRow) throw new Error(`No level for chain ${slot.chain}`)
-        const exercise = exerciseAt(slot.chain, levelRow.level)
+        const exercise = shownExercise(catalog, slot.chain, levelRow.level, equipment)
+        const since = historySince(catalog, slot.chain, levelRow.level, levelRow.updatedAt, equipmentChangedAt)
+        // An equipment cutoff drops whole sessions; a level change keeps the
+        // sets logged after it in the same session ("Too hard / pain", AC34).
+        const sessionsFrom = since === levelRow.updatedAt ? null : since
         return {
           slot,
           level: levelRow.level,
-          placementValue: placementValueFor(levelRow, placements),
-          last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt),
+          placementValue: placementValueFor(levelRow, since, placements),
+          last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt, sessionsFrom),
         }
       })
       const lastTrained = await lastTrainedAt(database)
@@ -168,6 +187,7 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
         {
           onBreak: isBreak(lastTrained, now),
           deload: isDeloadWeek(programWeek(new Date(program.startedAt), now)),
+          equipment,
         },
         catalog,
       )

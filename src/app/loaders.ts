@@ -72,7 +72,7 @@ export async function homeLoader(): Promise<HomeData | Response> {
   // Names and labels in the language on screen (Hebrew language support spec AC10).
   const { catalog: shown, formats } = displayText()
   const exercises =
-    dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes).find(
+    dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment).find(
       (d) => d.dayCode === saved.nextDayCode,
     )?.exercises ?? []
   const startingLevels = history.firstPlacement
@@ -162,7 +162,7 @@ export async function resultLoader(): Promise<ResultData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
   const { catalog: shown, formats } = displayText()
-  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes) }
+  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment) }
 }
 
 export interface PlacementActionData {
@@ -182,7 +182,13 @@ export async function onboardingAction({
   if (!form || form.tests.join() !== testsFor(form.types).join()) return { error: 'save-failed' }
   try {
     const assignment = assignProgram(form.results, catalog, form.types)
-    await saveOnboarding({ results: form.results, assignment, now: new Date(), types: form.types })
+    await saveOnboarding({
+      results: form.results,
+      assignment,
+      now: new Date(),
+      types: form.types,
+      equipment: form.equipment,
+    })
   } catch {
     // Assignment or the write failed (storage full, blocked, evicted). Nothing
     // was saved, as the transaction rolled back; the screen shows the save

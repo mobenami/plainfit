@@ -4,6 +4,7 @@
 // word order (Hebrew language support spec AC14).
 
 import type { AuthErrorKind } from '../sync/authErrors'
+import type { Equipment } from '../data/catalog/types'
 import type { ExerciseType } from '../domain/exerciseTypes'
 import type { Language } from './language'
 
@@ -33,6 +34,11 @@ const exerciseTypes: Record<ExerciseType, string> = {
   core_front: 'Front core',
   side_plank: 'Side plank',
   finishers: 'Finishers',
+}
+
+/** Equipment labels (pull-up bar spec UI contract). */
+const equipment: Record<Equipment, string> = {
+  pull_up_bar: 'Pull-up bar',
 }
 
 export const en = {
@@ -72,6 +78,7 @@ export const en = {
   },
   ratings: { easy: 'Easy', good: 'Good', hard: 'Hard' },
   exerciseTypes,
+  equipment,
   home: {
     startWorkout: 'Start workout',
     streak: (weeks: number) => `${weeks}-week streak · `,
@@ -111,6 +118,8 @@ export const en = {
     settingsTitle: 'Your exercises',
     settingsLine: 'Your workouts include only the types you pick. Changes apply from your next workout.',
     invalid: 'Choose at least one exercise type besides Finishers.',
+    equipmentHeading: 'Equipment',
+    equipmentLine: 'Check what you have at home.',
   },
   placement: {
     submit: { seeMyProgram: 'See my program', seeMyResults: 'See my results', save: 'Save' },

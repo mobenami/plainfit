@@ -515,11 +515,11 @@ describe('workouts with an exercise types selection (exercise types spec AC9, AC
     if (!first) throw new Error('no added slot')
 
     // With Calves selected, B is not empty, so Push leaves B (AC10)...
-    await saveExerciseTypes({ types: ['push', 'calves'], tests: [], results: none, now: day(5) }, database)
+    await saveExerciseTypes({ equipment: [], types: ['push', 'calves'], tests: [], results: none, now: day(5) }, database)
     await play(database, day(6))
     expect((await play(database, day(8))).map((e) => e.position)).not.toContain(100)
     // ...and comes back at the same position when Calves is unchecked.
-    await saveExerciseTypes({ types: ['push'], tests: [], results: none, now: day(9) }, database)
+    await saveExerciseTypes({ equipment: [], types: ['push'], tests: [], results: none, now: day(9) }, database)
     await play(database, day(10))
     await startSession(day(12), database)
     const again = (await activePlan(database)).plan.find((e) => e.position === 100)
@@ -536,3 +536,205 @@ describe('workouts with an exercise types selection (exercise types spec AC9, AC
   })
 })
 
+
+describe('workouts with a pull-up bar (pull-up bar spec AC9-AC14)', () => {
+  // Advanced: Pull is A position 3 (4 sets, 6-12) and B position 4 (3 sets, 8-12), level 5.
+  const NO_RESULTS: PlacementResults = { pushUpsMax: null, squats60s: null, plankSec: null }
+  const ALL = ['push', 'shoulder', 'squat', 'hinge', 'calves', 'pull', 'plank', 'core_front', 'side_plank', 'finishers'] as const
+  const toggle = (database: PlainFitDb, bar: boolean, at: Date) =>
+    saveExerciseTypes(
+      { types: [...ALL], equipment: bar ? ['pull_up_bar'] : [], tests: [], results: NO_RESULTS, now: at },
+      database,
+    )
+  const pullOf = <T extends { chain: string }>(plan: T[]) => plan.find((e) => e.chain === 'pull')
+  async function advancedAt(level: number) {
+    const database = await onboard(ADVANCED)
+    await database.userChainLevels.put({ chain: 'pull', level, updatedAt: assigned.toISOString() })
+    return database
+  }
+  /** Starts the next workout and logs every slot at its target (or the override), rating all but the last; not ended. */
+  async function logAll(database: PlainFitDb, now: Date, overrides: Overrides = {}) {
+    const id = await startSession(now, database)
+    const { plan } = await activePlan(database)
+    for (const [index, entry] of plan.entries()) {
+      const results = overrides[entry.position]?.results ?? Array<number>(entry.sets).fill(entry.target)
+      for (const [i, result] of results.entries()) {
+        await logSet({ sessionId: id, position: entry.position, setNumber: i + 1, result }, now, database)
+      }
+      if (index < plan.length - 1) await rateExercise({ sessionId: id, position: entry.position, rating: 'good' }, database)
+    }
+    return id
+  }
+  const pullLevel = async (database: PlainFitDb) => (await database.userChainLevels.get('pull'))?.level
+
+  it('AC12: stored 7 without the bar plans Table Inverted Row at target_min, with top 5', async () => {
+    const database = await advancedAt(7)
+    await startSession(day(2), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({
+      exerciseSlug: 'table_inverted_row',
+      target: 6,
+      topLevel: 5,
+    })
+  })
+
+  it('AC12, AC13: unchecking and checking again with no workout in between restarts Negative Pull-up at target_min', async () => {
+    const database = await advancedAt(7)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [10, 10, 10, 10] } }) // A: Negative 6 → 7 next time
+    await play(database, day(3)) // B
+    await toggle(database, false, day(4, 8))
+    await toggle(database, true, day(4, 9))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
+  })
+
+  it('AC10: maxed at Table Inverted Row without the bar, then checking it keeps the extra set', async () => {
+    const database = await advancedAt(5)
+    await play(database, day(2), { 3: { results: [12, 12, 12, 12] } }) // A: top 5, +1 set
+    await play(database, day(3)) // B
+    await toggle(database, true, day(4, 8))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({
+      exerciseSlug: 'table_inverted_row',
+      target: 6,
+      sets: 5,
+      topLevel: 8,
+    })
+  })
+
+  it('without the toggles, Negative Pull-up continues from its history (control)', async () => {
+    const database = await advancedAt(7)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [10, 10, 10, 10] } })
+    await play(database, day(3))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 7 })
+  })
+
+  it('AC13: across days: A on Negative, uncheck, B on Table Inverted Row, check again → A at target_min', async () => {
+    const database = await advancedAt(7)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [10, 10, 10, 10] } })
+    await toggle(database, false, day(3, 8))
+    const planB = await play(database, day(3, 9))
+    expect(pullOf(planB)?.exerciseSlug).toBe('table_inverted_row')
+    await toggle(database, true, day(4, 8))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
+  })
+
+  it('AC13: unchecking and checking again during a workout leaves that whole workout out of the history', async () => {
+    const database = await advancedAt(7)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [10, 10, 10, 10] } }) // A: Negative 6 → 7 next time
+    await play(database, day(3)) // B
+    // Day A again: first two Negative sets 9, then the toggles, then two sets of 6.
+    const id = await startSession(day(5), database)
+    const { plan } = await activePlan(database)
+    for (const [index, entry] of plan.entries()) {
+      const results = entry.position === 3 ? [9, 9, 6, 6] : Array<number>(entry.sets).fill(entry.target)
+      for (const [i, result] of results.entries()) {
+        if (entry.position === 3 && i === 2) {
+          await toggle(database, false, day(5, 10))
+          await toggle(database, true, day(5, 11))
+        }
+        // Sets before the toggles are logged before them, the rest after.
+        const at = entry.position === 3 && i >= 2 ? day(5, 12) : day(5, 9)
+        await logSet({ sessionId: id, position: entry.position, setNumber: i + 1, result }, at, database)
+      }
+      if (index < plan.length - 1) await rateExercise({ sessionId: id, position: entry.position, rating: 'good' }, database)
+    }
+    await endSession(id, day(5, 13), database)
+    await play(database, day(6)) // B
+    await startSession(day(7), database)
+    // Not judged on the two sets after the toggles alone: a restart at target_min.
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
+  })
+
+  it('a toggle writes no level row, so it cannot undo another device\'s level change', async () => {
+    const database = await advancedAt(7)
+    await database.syncOutbox.clear()
+    await toggle(database, true, day(2))
+    await toggle(database, false, day(3))
+    expect(await database.userChainLevels.get('pull')).toEqual({
+      chain: 'pull',
+      level: 7,
+      updatedAt: assigned.toISOString(),
+    })
+    expect((await database.syncOutbox.toArray()).map((e) => e.table)).not.toContain('userChainLevels')
+  })
+
+  it('toggling at Pull level 3 doesn\'t restart the Pull target', async () => {
+    const database = await advancedAt(3)
+    await play(database, day(2), { 3: { results: [8, 8, 8, 8] } }) // 6 → 7
+    await play(database, day(3))
+    await toggle(database, true, day(4, 8))
+    await toggle(database, false, day(4, 9))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'prone_ytw', target: 7 })
+  })
+
+  it('AC9: with the bar, a maxed Table Inverted Row levels up to Scapular Pull-up at target_min', async () => {
+    const database = await advancedAt(5)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [12, 12, 12, 12] } })
+    expect(await pullLevel(database)).toBe(6)
+    await startSession(day(3), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'scapular_pull_up', target: 8 })
+  })
+
+  it('AC10: without the bar, a maxed Table Inverted Row adds a set and the level stays 5', async () => {
+    const database = await advancedAt(5)
+    await play(database, day(2), { 3: { results: [12, 12, 12, 12] } })
+    await play(database, day(3))
+    expect(await pullLevel(database)).toBe(5)
+    await startSession(day(4), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({
+      exerciseSlug: 'table_inverted_row',
+      target: 6,
+      sets: 5,
+    })
+  })
+
+  it('AC12: "Too hard / pain" on the shown level 5 at stored 7 drops to Towel Door Row (4)', async () => {
+    const database = await advancedAt(7)
+    const id = await startSession(day(2), database)
+    await switchToEasier({ sessionId: id, position: 3, fromSlug: 'table_inverted_row' }, day(2), database)
+    expect(await pullLevel(database)).toBe(4)
+    expect(pullOf((await activePlan(database)).plan)?.exerciseSlug).toBe('towel_door_row')
+  })
+
+  it('AC14: checking the bar mid-workout keeps the plan; level 5 maxed then adds a set and stored 7 stays', async () => {
+    const database = await advancedAt(7)
+    const id = await logAll(database, day(2), { 3: { results: [12, 12, 12, 12] } })
+    const before = (await activePlan(database)).plan
+    await toggle(database, true, day(2, 10))
+    expect((await activePlan(database)).plan).toEqual(before)
+    await endSession(id, day(2, 11), database)
+    expect(await pullLevel(database)).toBe(7)
+    expect((await getLatestEndedSession(database))?.session.levelChanges).toContainEqual(
+      expect.objectContaining({ kind: 'extra-set', chain: 'pull', exerciseSlug: 'table_inverted_row', sets: 5 }),
+    )
+  })
+
+  it('AC14: unchecking the bar mid-workout still levels up as the workout started (level 6)', async () => {
+    const database = await advancedAt(5)
+    await toggle(database, true, day(1, 10))
+    const id = await logAll(database, day(2), { 3: { results: [12, 12, 12, 12] } })
+    await toggle(database, false, day(2, 10))
+    await endSession(id, day(2, 11), database)
+    expect(await pullLevel(database)).toBe(6)
+  })
+
+  it('AC14: the same through "Finish workout" (rateAndEnd, one transaction)', async () => {
+    const database = await advancedAt(5)
+    await toggle(database, true, day(1, 10))
+    const id = await logAll(database, day(2), { 3: { results: [12, 12, 12, 12] } })
+    await toggle(database, false, day(2, 10))
+    const { plan } = await activePlan(database)
+    const lastPosition = plan.at(-1)?.position
+    if (lastPosition === undefined) throw new Error('empty plan')
+    await rateAndEnd({ sessionId: id, position: lastPosition, rating: 'good' }, day(2, 11), database)
+    expect(await pullLevel(database)).toBe(6)
+  })
+})

@@ -21,6 +21,10 @@
 --   intermediate  : everything else
 --   no test taken : beginner
 --
+-- Some exercises need equipment (exercises.equipment, e.g. 'pull_up_bar').
+-- They sit at the top of their chain; a user without that equipment does the
+-- highest level they can at or below their chain level.
+--
 -- Every exercise in a chain uses the same measure (reps or seconds), so a
 -- slot's [target_min, target_max] stays valid after a level change.
 --
@@ -79,6 +83,14 @@ insert into exercises (slug, name, chain, level, category, measure, per_side, cu
 ('mountain_climbers', 'Mountain Climbers', 'climbers', 1, 'cardio', 'seconds', false, 'High plank, drive knees to chest alternately, hips low.'),
 ('half_burpee',       'Half Burpee',       'burpee',   1, 'cardio', 'seconds', false, 'Squat, hands down, jump or step back to plank, return, stand.'),
 ('burpee',            'Burpee',            'burpee',   2, 'cardio', 'seconds', false, 'Full burpee with chest to floor and a jump at the top.');
+
+-- Pull with a pull-up bar: only for users who have one (equipment). These sit
+-- above every Pull level that needs no equipment, so without a bar the chain
+-- tops out at Table Inverted Row.
+insert into exercises (slug, name, chain, level, category, measure, per_side, cues, equipment) values
+('scapular_pull_up', 'Scapular Pull-up', 'pull', 6, 'pull', 'reps', false, 'Hang from the bar with straight arms. Pull your shoulders down and back to lift your body a little, then lower.', 'pull_up_bar'),
+('negative_pull_up', 'Negative Pull-up', 'pull', 7, 'pull', 'reps', false, 'Jump or step up so your chin is over the bar. Lower yourself slowly, about 3-5 s, to straight arms.', 'pull_up_bar'),
+('pull_up',          'Pull-up',          'pull', 8, 'pull', 'reps', false, 'Hang with straight arms, palms facing away. Pull until your chin is over the bar, then lower with control.', 'pull_up_bar');
 
 -- ---------------------------------------------------------------------
 -- Programs (3 days/week, alternate Day A and Day B)

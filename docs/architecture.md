@@ -80,19 +80,19 @@ There is no admin UI. The catalog changes only through migrations and the seed.
 ## Data model
 
 ### Catalog (built)
-Read-only reference data. Schema in `supabase/migrations/*_catalog.sql`, data in `supabase/seed.sql` (37 exercises, 3 programs, 6 days, 38 slots, 14 placement rules). The app bundles it as `src/data/catalog/catalog.json` (camelCase keys), generated from the seed by `npm run catalog:generate` (`scripts/generate-catalog.ts` → `src/data/catalog/parseSeed.ts`), so it works offline. `catalog.test.ts` parses the seed in memory and fails `npm run check` if the JSON is stale. The parser accepts only the SQL forms the seed uses and throws on anything else.
+Read-only reference data. Schema in `supabase/migrations/*_catalog.sql`, data in `supabase/seed.sql` (40 exercises, 3 programs, 6 days, 38 slots, 14 placement rules). The app bundles it as `src/data/catalog/catalog.json` (camelCase keys), generated from the seed by `npm run catalog:generate` (`scripts/generate-catalog.ts` → `src/data/catalog/parseSeed.ts`), so it works offline. `catalog.test.ts` parses the seed in memory and fails `npm run check` if the JSON is stale. The parser accepts only the SQL forms the seed uses and throws on anything else.
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `exercises` | One variant in a progression chain | `slug` (PK), `name`, `chain`, `level` (≥1; unique per chain), `category` (push, legs, pull, core, cardio), `measure` (`reps` or `seconds`), `per_side`, `cues` |
+| `exercises` | One variant in a progression chain | `slug` (PK), `name`, `chain`, `level` (≥1; unique per chain), `category` (push, legs, pull, core, cardio), `measure` (`reps` or `seconds`), `per_side`, `cues`, `equipment` (`pull_up_bar` or null; added by `*_pull_up_bar.sql`) |
 | `programs` | Program template | `slug` (PK), `level` (beginner, intermediate, advanced), `days_per_week`, `est_minutes`, `description` |
 | `program_days` | Day A / Day B of a program | `program_slug`, `day_code`, `name` |
 | `program_slots` | What to do on a day | `program_slug`, `day_code`, `position`, `chain` (not an exercise), `default_level`, `sets` (1–6), `target_min`, `target_max`, `rest_sec`, `is_finisher` |
 | `placement_rules` | Placement result → starting level for a chain | `test` (`push_ups_max`, `squats_60s`, `plank_sec`), `chain`, `min_result`, `max_result` (null = no cap), `start_level` |
 
-Chains: `push` (7 levels), `shoulder` (2), `squat` (5), `hinge` (3), `calves` (2), `pull` (5), `plank` (4), `core_front` (3), `side_plank` (2), and the finisher chains `jacks`, `climbers`, `burpee`. Only `push`, `squat` and `plank` have placement rules; the other chains start at the slot's `default_level`.
+Chains: `push` (7 levels), `shoulder` (2), `squat` (5), `hinge` (3), `calves` (2), `pull` (8; levels 6–8 need a pull-up bar), `plank` (4), `core_front` (3), `side_plank` (2), and the finisher chains `jacks`, `climbers`, `burpee`. Only `push`, `squat` and `plank` have placement rules; the other chains start at the slot's `default_level`.
 
-Two data rules the progression logic relies on, both checked by `supabase/tests/catalog.test.sql`: every exercise in a chain has the same `measure`, so a slot's range stays valid after a level change; and a chain appears at most once per program day.
+Two data rules the progression logic relies on, both checked by `supabase/tests/catalog.test.sql`: every exercise in a chain has the same `measure`, so a slot's range stays valid after a level change; and a chain appears at most once per program day. A third: exercises that need equipment sit above every level of their chain that needs none, so the levels a user can do are always 1..n (also checked in `catalog.test.ts`).
 
 RLS is enabled on every catalog table with a select-only policy for `anon` and `authenticated`, and `*_table_grants.sql` grants those roles `select` only; no client can write, and a write attempt fails with a permission error. `supabase/tests/catalog.test.sql` and `table_grants.test.sql` verify this.
 
@@ -117,14 +117,16 @@ Dexie version 4 adds `userExerciseTypes`, one row keyed `selection`. No row mean
 
 Built (language): the Supabase migration `*_user_languages.sql` adds `user_languages` (one row per user, `language` `en` or `he`) with the same sync columns, triggers, owner-only RLS and grants. Dexie version 5 adds `userLanguage`, one synced row keyed `language` (no row = never chosen), and `settings` gains a device-only `language` row that sign-out keeps. `src/data/languageRepository.ts` saves both in one transaction and adopts a synced choice unless a workout is active. See [language](flows/language.md).
 
+Built (pull-up bar): the Supabase migration `*_pull_up_bar.sql` adds `user_exercise_types.equipment` (text array of known ids, default empty) and `equipment_changed_at`, plus the catalog column `exercises.equipment`. No Dexie version: the selection row gains optional, unindexed `equipment` and `equipmentChangedAt`. Workout plan entries gain an optional `topLevel` (jsonb, no migration). See [exercise types](flows/exercise-types.md).
+
 | Table | Purpose | Key columns |
 |---|---|---|
 | `placement_results` | One placement test (onboarding, retest, or a test for a type added later) | `id`, `user_id`, `push_ups_max`, `squats_60s`, `plank_sec` (each null for a test not taken), `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level), `added_type` |
 | `user_programs` | The user's assigned program, one per user | `user_id` (PK), `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
-| `user_exercise_types` | The selected exercise types, one per user (no row = all) | `user_id` (PK), `types` (text array of known type ids) |
+| `user_exercise_types` | The selected exercise types and equipment, one per user (no row = all types, no equipment) | `user_id` (PK), `types` (text array of known type ids), `equipment` (text array of known equipment ids), `equipment_changed_at` |
 | `user_languages` | The user's language choice, one per user (no row = never chosen) | `user_id` (PK), `language` (`en` or `he`) |
 | `user_chain_levels` | Current level per chain | `user_id` + `chain` (PK), `level`, `level_updated_at` (local `updatedAt`, read by progression) |
-| `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
+| `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target, top_level (the chain's top with the user's equipment; optional); fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
 | `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
 
 Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. Catalog slots use positions 1–8. A slot added to an emptied day uses `100 + its type's index`, so it can be rebuilt from its position alone. A plan's array order is the workout order. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
@@ -157,7 +159,9 @@ Pure TypeScript in `src/domain/`, with time passed in as a parameter.
 
 - Built (language): the domain holds no translated copy. Functions that build display text (`formatAmount`, `formatSummaryLines`, `dayLabel`, `dayExercises`, `progressSeries`) take a `TextFormats` (`src/domain/textFormats.ts`: units, day codes and labels, workout dates, the retest test list), implemented per language in `src/i18n/formats.ts`, plus the catalog localized by the caller. Progression and placement keep the plain catalog. See [language](flows/language.md).
 
-Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
+- Built (pull-up bar): `equipment.ts` maps a stored chain level to the level the user's equipment allows (`shownLevel`, `shownExercise`), the chain's top for progression (`availableTopLevel`) and where a slot's counting history starts after an equipment change (`historySince`). `program.ts` (`dayExercises`) and `progression.ts` (`planSession`, `endOfSessionChanges` via the plan's `topLevel`) use them. Exact rules: `SPEC.md` ("Pull-up bar") and the [exercise types](flows/exercise-types.md) flow.
+
+Key model: **level per chain, target per slot.** One level per chain is shared by every slot on that chain (Day A and Day B). Each slot computes its own target from its own history, within its own range. When the level changes, or an equipment change changes the exercise a chain shows, every slot on that chain restarts at its `target_min`. Finishers follow the same rules.
 
 ## PWA and offline (built)
 - `vite-plugin-pwa` generates `manifest.webmanifest`, `sw.js` and icons (64, 192, 512, maskable 512, apple-touch 180, favicon.ico) from `public/favicon.svg` at build time.

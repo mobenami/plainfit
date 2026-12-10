@@ -34,7 +34,7 @@ describe('catalogFor (AC10, AC11)', () => {
     expect(he.exercises.find((e) => e.slug === 'wall_push_up')?.name).toBe('שכיבת סמיכה על הקיר')
     expect(he.exercises.find((e) => e.slug === 'push_up')?.name).toBe('שכיבת סמיכה')
     expect(he.exercises.find((e) => e.slug === 'bodyweight_squat')?.name).toBe('סקוואט במשקל גוף')
-    expect(he.programs.find((p) => p.slug === 'beginner_3x')?.name).toBe('גוף מלא למתחילים')
+    expect(he.programs.find((p) => p.slug === 'beginner_3x')?.name).toBe('כל הגוף למתחילים')
     expect(he.programDays.find((d) => d.programSlug === 'beginner_3x' && d.dayCode === 'A')?.name).toBe('דחיקה, רגליים ואגן')
   })
 

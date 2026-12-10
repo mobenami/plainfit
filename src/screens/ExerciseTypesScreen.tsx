@@ -14,6 +14,8 @@ import {
   testsNeeded,
   type ExerciseType,
 } from '../domain/exerciseTypes'
+import { EQUIPMENT, normalizeEquipment } from '../domain/equipment'
+import type { Equipment } from '../data/catalog/types'
 import { useT } from '../hooks/useLanguage'
 import styles from './ExerciseTypesScreen.module.css'
 import onboardingStyles from './Onboarding.module.css'
@@ -38,9 +40,11 @@ export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
   const text = t.exerciseTypesScreen
   const title = mode === 'onboarding' ? text.onboardingTitle : text.settingsTitle
   const line = mode === 'onboarding' ? text.onboardingLine : text.settingsLine
-  const { setDraft, types } = useOnboardingDraft()
+  const { setDraft, types, equipment } = useOnboardingDraft()
   const exercises = useRouteLoaderData<ExercisesData>('exercises')
   const [selected, setSelected] = useState<ExerciseType[]>(types)
+  // Not an exercise type: never counts toward a valid selection or adds a test (pull-up bar spec AC7).
+  const [owned, setOwned] = useState<Equipment[]>(equipment)
   const [triedInvalid, setTriedInvalid] = useState(false)
   const submit = usePlacementSubmit()
   const navigate = useNavigate()
@@ -60,12 +64,17 @@ export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
     )
   }
 
+  const toggleEquipment = (item: Equipment, checked: boolean) => {
+    submit.dismiss()
+    setOwned((current) => normalizeEquipment(checked ? [...current, item] : current.filter((e) => e !== item)))
+  }
+
   const next = () => {
     if (!valid) {
       setTriedInvalid(true)
       return
     }
-    setDraft({ types: selected, tests, viaSelection: mode === 'onboarding' })
+    setDraft({ types: selected, equipment: owned, tests, viaSelection: mode === 'onboarding' })
     navigate(`${copy.basePath}/${tests[0]}`)
   }
   // AC2: an invalid selection doesn't submit; the alert says why.
@@ -98,8 +107,24 @@ export function ExerciseTypesScreen({ mode }: ExerciseTypesScreenProps) {
           />
         ))}
       </div>
+      <section aria-labelledby="equipment-heading" className={styles.section}>
+        <h2 id="equipment-heading" className={styles.heading}>
+          {text.equipmentHeading}
+        </h2>
+        <p className={onboardingStyles.text}>{text.equipmentLine}</p>
+        <div className={styles.list}>
+          {EQUIPMENT.map((item) => (
+            <Checkbox
+              key={item}
+              label={t.equipment[item]}
+              checked={owned.includes(item)}
+              onChange={(checked) => toggleEquipment(item, checked)}
+            />
+          ))}
+        </div>
+      </section>
       {tests.length === 0 && (
-        <PlacementForm types={selected} tests={[]} values={{}} onSubmit={submit.onSubmit} />
+        <PlacementForm types={selected} equipment={owned} tests={[]} values={{}} onSubmit={submit.onSubmit} />
       )}
       {triedInvalid && !valid && (
         <p role="alert" className={onboardingStyles.alert}>

@@ -16,6 +16,11 @@ export interface SessionPlanEntry {
   /** Sets this session (baseSets minus one in a deload week). */
   sets: number
   target: number
+  /**
+   * The chain's top level with the equipment the user had at the start
+   * (pull-up bar spec AC14). Missing in plans from before the bar: no equipment.
+   */
+  topLevel?: number
 }
 
 /** One logged set as the domain sees it. */
