@@ -216,7 +216,7 @@ test.describe('a Hebrew browser', () => {
     await button(page, 'הצג את התוכנית שלי').click()
 
     await expect(h1(page, 'התוכנית שלך')).toBeVisible()
-    await expect(page.getByText('גוף מלא לבינוניים', { exact: true })).toBeVisible()
+    await expect(page.getByText('כל הגוף לבינוניים', { exact: true })).toBeVisible()
     await expectAllHebrew(page)
     await button(page, 'למסך הבית').click()
     await expect(button(page, 'התחל אימון')).toBeVisible()
@@ -240,7 +240,7 @@ test('AC6, AC17: one tap switches Home to Hebrew on the same screen, a second ta
   await expect(link(page, 'היסטוריה')).toBeVisible()
   await expect(link(page, 'תרגילים')).toBeVisible()
   await expect(link(page, 'חשבון')).toBeVisible()
-  await expect(page.getByText('גוף מלא לבינוניים', { exact: true })).toBeVisible()
+  await expect(page.getByText('כל הגוף לבינוניים', { exact: true })).toBeVisible()
   await expect(page.getByRole('list', { name: 'התרגילים באימון הבא' })).toBeVisible()
   await expect(page.getByText('אין עדיין אימונים. התחל את הראשון.', { exact: true })).toBeVisible()
   await expect(button(page, TO_ENGLISH).locator('[lang="en"]')).toHaveText(TO_ENGLISH)

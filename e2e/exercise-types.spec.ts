@@ -157,7 +157,8 @@ test.describe('choosing exercise types in onboarding', () => {
     await expect(h1(page, 'Choose your exercises')).toBeVisible()
     await expect(page.getByText(ONBOARDING_LINE, { exact: true })).toBeVisible()
     const boxes = page.getByRole('checkbox')
-    await expect(boxes).toHaveCount(10)
+    // The ten types, then "Pull-up bar" (pull-up bar spec, AC5).
+    await expect(boxes).toHaveCount(11)
     for (const [i, name] of TYPES.entries()) {
       await expect(boxes.nth(i)).toHaveAccessibleName(name)
       await expect(boxes.nth(i)).toBeChecked()
