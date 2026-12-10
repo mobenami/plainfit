@@ -1,6 +1,6 @@
 # Exercise types: choosing what the program trains
 
-The user picks which exercise types (one per progression chain, plus Finishers) are in their program. This is optional during onboarding and can be changed any time later from `/exercises`. Workouts drop the slots of unselected types, and a day left empty gets the selected types added. Placement and retests run only the selected tested types. The program itself never changes from here. Rules: `SPEC.md` ("Exercise types") and `specs/features/20261207-1422-choose-exercise-types.md`. See [architecture](../architecture.md).
+The user picks which exercise types (one per progression chain, plus Finishers) are in their program. This is optional during onboarding and can be changed any time later from `/exercises`. Workouts drop the slots of unselected types, and a day left empty gets the selected types added. Placement and retests run only the selected tested types. The program itself never changes from here. The same screens hold an "Equipment" section with one option, "Pull-up bar", which lets the Pull chain continue to bar exercises. Rules: `SPEC.md` ("Exercise types", "Pull-up bar"), `specs/features/20261207-1422-choose-exercise-types.md` and `specs/features/20261210-1831-hebrew-program-names-and-pull-up-bar.md`. See [architecture](../architecture.md).
 
 ## Who
 - Guests and signed-in users. Onboarding's selection screen needs no program; `/exercises` needs one. For a signed-in user the selection and any extra test sync to the account (see [account and sync](account-and-sync.md)).
