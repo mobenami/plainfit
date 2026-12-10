@@ -189,6 +189,40 @@ describe('prescribeSlot (spec AC30-AC36)', () => {
     ).toEqual({ target: 6, baseSets: 2 })
   })
 
+  it('maxed at a top the bar has since raised keeps the extra set, with no reset (pull-up bar AC10)', () => {
+    // Table Inverted Row maxed at 5 sets without the bar, then the bar was checked.
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12, 12, 12, 12], baseSets: 5, topLevel: 5 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: 5 })
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12], baseSets: 2, topLevel: 5 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: 3 })
+  })
+
+  it('maxed below the top the last session had restarts the slot (a level up followed)', () => {
+    expect(
+      prescribeSlot({
+        slot: beginnerPull,
+        level: 5,
+        topLevel: 8,
+        placementValue: null,
+        last: last({ results: [12, 12], baseSets: 3, topLevel: 8 }),
+      }),
+    ).toEqual({ target: beginnerPull.targetMin, baseSets: beginnerPull.sets })
+  })
+
   it('uses the same rules for finishers and per-side slots (AC36)', () => {
     expect(
       prescribeSlot({

@@ -588,6 +588,20 @@ describe('workouts with a pull-up bar (pull-up bar spec AC9-AC14)', () => {
     expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
   })
 
+  it('AC10: maxed at Table Inverted Row without the bar, then checking it keeps the extra set', async () => {
+    const database = await advancedAt(5)
+    await play(database, day(2), { 3: { results: [12, 12, 12, 12] } }) // A: top 5, +1 set
+    await play(database, day(3)) // B
+    await toggle(database, true, day(4, 8))
+    await startSession(day(5), database)
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({
+      exerciseSlug: 'table_inverted_row',
+      target: 6,
+      sets: 5,
+      topLevel: 8,
+    })
+  })
+
   it('without the toggles, Negative Pull-up continues from its history (control)', async () => {
     const database = await advancedAt(7)
     await toggle(database, true, day(1, 10))

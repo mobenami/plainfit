@@ -22,7 +22,7 @@ import {
 import { adaptedDaySlots, slotFor } from '../domain/exerciseTypes'
 import { placementLevel } from '../domain/placement'
 import { equipmentIn, selectionIn } from './exerciseTypesRepository'
-import { historySince, shownExercise } from '../domain/equipment'
+import { availableTopLevel, historySince, shownExercise } from '../domain/equipment'
 import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
 
 export interface SessionWithSets {
@@ -92,6 +92,8 @@ function lastSlotSession(
       rating: first.rating,
       baseSets: entry.baseSets,
       tooHard: session.levelChanges.some((c) => c.kind === 'too-hard' && c.position === position),
+      // A plan from before the bar assumed none (as endOfSessionChanges does).
+      topLevel: entry.topLevel ?? availableTopLevel(catalog, entry.chain, []),
     }
   }
   return null

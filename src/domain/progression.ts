@@ -65,6 +65,11 @@ export interface LastSlotSession {
   baseSets: number
   /** "Too hard / pain" was used in this slot that session (AC19, AC34). */
   tooHard: boolean
+  /**
+   * The chain's available top level when that session was planned (pull-up
+   * bar spec). Omitted means the same as now.
+   */
+  topLevel?: number
 }
 
 export interface Prescription {
@@ -93,8 +98,10 @@ export function prescribeSlot(input: {
     case 'max':
       // After "Too hard / pain" no level change followed (AC34).
       if (last.tooHard) return { target: slot.targetMax, baseSets: last.baseSets }
-      // Top of the chain: one more set, up to 5 (AC32).
-      if (input.level >= input.topLevel) {
+      // Top of the chain: one more set, up to 5 (AC32). The last session's own
+      // top counts too: maxed at a top that a bar since raised, it ended with
+      // no level up, so the extra set stands (pull-up bar spec AC10).
+      if (input.level >= Math.min(input.topLevel, last.topLevel ?? input.topLevel)) {
         return { target: slot.targetMin, baseSets: Math.min(MAX_SETS, last.baseSets + 1) }
       }
       // A level up followed, so the slot restarts (normally no history reaches here).
