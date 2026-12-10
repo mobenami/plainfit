@@ -1,7 +1,8 @@
 // A program's days with the exercise each slot resolves to at the user's chain levels.
 
-import type { Catalog, Exercise } from '../data/catalog/types'
-import { adaptedDaySlots, ALL_TYPES, type ExerciseType } from './exerciseTypes'
+import type { Catalog, Equipment, Exercise } from '../data/catalog/types'
+import { shownExercise } from './equipment'
+import { adaptedDaySlots, type ExerciseType } from './exerciseTypes'
 import type { ChainLevel } from './placement'
 import type { TextFormats } from './textFormats'
 
@@ -22,13 +23,18 @@ export function dayLabel(programSlug: string, dayCode: string, catalog: Catalog,
   return formats.workoutLabel(day.dayCode, day.name)
 }
 
-/** Each day's exercises in workout order, for the days as adapted to `types` (exercise types spec AC9, AC13). */
+/**
+ * Each day's exercises in workout order, for the days as adapted to `types`
+ * (exercise types spec AC9, AC13), at the level each chain shows with the
+ * user's `equipment` (pull-up bar spec AC12).
+ */
 export function dayExercises(
   programSlug: string,
   chainLevels: ChainLevel[],
   catalog: Catalog,
   formats: TextFormats,
-  types: readonly ExerciseType[] = ALL_TYPES,
+  types: readonly ExerciseType[],
+  equipment: readonly Equipment[],
 ): DayPlan[] {
   const days = catalog.programDays
     .filter((d) => d.programSlug === programSlug)
@@ -36,9 +42,7 @@ export function dayExercises(
   return days.map((day) => {
     const exercises = adaptedDaySlots(programSlug, day.dayCode, types, catalog).map((slot) => {
       const level = chainLevels.find((c) => c.chain === slot.chain)?.level ?? slot.defaultLevel
-      const exercise = catalog.exercises.find((e) => e.chain === slot.chain && e.level === level)
-      if (!exercise) throw new Error(`No exercise for chain ${slot.chain} at level ${level}`)
-      return exercise
+      return shownExercise(catalog, slot.chain, level, equipment)
     })
     return { dayCode: day.dayCode, label: formats.workoutLabel(day.dayCode, day.name), exercises }
   })

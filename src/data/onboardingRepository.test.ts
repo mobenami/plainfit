@@ -128,6 +128,29 @@ describe('onboardingRepository with exercise types (exercise types spec AC8, AC2
     const results = { pushUpsMax: null, squats60s: null, plankSec: null }
     await saveOnboarding({ results, assignment: assignProgram(results, catalog, ['pull']), now, types: ['pull'] }, database)
     await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now }, database)
-    expect(await database.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ALL_TYPES }])
+    expect(await database.userExerciseTypes.toArray()).toEqual([
+      { key: 'selection', types: ALL_TYPES, equipment: [], equipmentChangedAt: null },
+    ])
+  })
+})
+
+describe('onboardingRepository with a pull-up bar (pull-up bar spec AC6)', () => {
+  it('all types plus the bar writes the row with the equipment', async () => {
+    const database = freshDb()
+    await saveOnboarding(
+      { results: beginner, assignment: assignProgram(beginner, catalog), now, equipment: ['pull_up_bar'] },
+      database,
+    )
+    expect(await database.userExerciseTypes.toArray()).toEqual([
+      { key: 'selection', types: ALL_TYPES, equipment: ['pull_up_bar'], equipmentChangedAt: now.toISOString() },
+    ])
+    expect((await getSavedProgram(database))?.equipment).toEqual(['pull_up_bar'])
+  })
+
+  it('all types and no bar writes no row and reads no equipment', async () => {
+    const database = freshDb()
+    await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now, equipment: [] }, database)
+    expect(await database.userExerciseTypes.count()).toBe(0)
+    expect((await getSavedProgram(database))?.equipment).toEqual([])
   })
 })

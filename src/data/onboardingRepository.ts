@@ -1,7 +1,8 @@
 import type { Program } from './catalog/types'
 import { catalog } from './catalog'
 import { db as defaultDb, SELECTION_ROW_KEY, type PlainFitDb } from './db'
-import { selectionIn } from './exerciseTypesRepository'
+import { equipmentIn, nextEquipmentSetting, selectionIn } from './exerciseTypesRepository'
+import type { Equipment } from './catalog/types'
 import { ALL_TYPES, isAllTypes, normalizeSelection, type ExerciseType } from '../domain/exerciseTypes'
 import { currentPlacement, type Assignment, type ChainLevel, type PlacementResults } from '../domain/placement'
 
@@ -14,6 +15,8 @@ export interface SavedProgram {
   startedAt: string
   /** The selected exercise types; all ten without a saved selection (exercise types spec AC28). */
   exerciseTypes: ExerciseType[]
+  /** The equipment the user has; none without a saved selection (pull-up bar spec AC6). */
+  equipment: Equipment[]
 }
 
 /**
@@ -22,10 +25,17 @@ export interface SavedProgram {
  * level per chain of that program and the selection. Either all of it is
  * written or none. All types writes no selection row, unless one exists:
  * then it is replaced with all types, never deleted (exercise types plan,
- * decision 1).
+ * decision 1). Equipment rides on the same row: any equipment writes it
+ * (pull-up bar spec AC6).
  */
 export async function saveOnboarding(
-  input: { results: PlacementResults; assignment: Assignment; now: Date; types?: ExerciseType[] },
+  input: {
+    results: PlacementResults
+    assignment: Assignment
+    now: Date
+    types?: ExerciseType[]
+    equipment?: Equipment[]
+  },
   database: PlainFitDb = defaultDb,
 ): Promise<void> {
   const at = input.now.toISOString()
@@ -51,8 +61,10 @@ export async function saveOnboarding(
         input.assignment.chainLevels.map((c) => ({ ...c, updatedAt: at })),
       )
       const existing = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
-      if (!isAllTypes(types) || existing) {
-        await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types })
+      const equipment = input.equipment ?? []
+      if (!isAllTypes(types) || existing || equipment.length > 0) {
+        const setting = nextEquipmentSetting(await equipmentIn(database), equipment, at)
+        await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types, ...setting })
       }
     },
   )
@@ -89,6 +101,7 @@ export async function getSavedProgram(
         nextDayCode: userProgram.nextDayCode,
         startedAt: userProgram.startedAt,
         exerciseTypes: await selectionIn(database),
+        equipment: (await equipmentIn(database)).equipment,
       }
     },
   )

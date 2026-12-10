@@ -21,6 +21,8 @@ import {
 } from './db'
 import { SYNCED_TABLES } from './syncTracking'
 import { localWins } from '../domain/sync'
+import { normalizeEquipment } from '../domain/equipment'
+import type { Equipment } from './catalog/types'
 
 /** The data of a record as sync carries it. The program has no local id. */
 export interface SyncRowByTable {
@@ -29,7 +31,11 @@ export interface SyncRowByTable {
   userChainLevels: UserChainLevelRow
   workoutSessions: WorkoutSessionRow
   sets: SetRow
-  userExerciseTypes: Pick<UserExerciseTypesRow, 'types'>
+  /** The selection with its equipment, always both (pull-up bar spec AC17). */
+  userExerciseTypes: Pick<UserExerciseTypesRow, 'types'> & {
+    equipment: Equipment[]
+    equipmentChangedAt: string | null
+  }
   userLanguage: Pick<UserLanguageRow, 'language'>
 }
 
@@ -130,7 +136,11 @@ export async function getPendingChanges(
         table: 'userExerciseTypes',
         key: SELECTION_KEY,
         modifiedAt: selectionAt,
-        row: { types: selection.types },
+        row: {
+          types: selection.types,
+          equipment: normalizeEquipment(selection.equipment ?? []),
+          equipmentChangedAt: selection.equipmentChangedAt ?? null,
+        },
       })
     }
     const language = await database.userLanguage.get(LANGUAGE_ROW_KEY)
@@ -202,7 +212,12 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
     await dropOutbox(database, ['userExerciseTypes'])
     if (!record.row) return false
     const existing = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
-    const next: UserExerciseTypesRow = { key: SELECTION_ROW_KEY, types: record.row.types }
+    const next: UserExerciseTypesRow = {
+      key: SELECTION_ROW_KEY,
+      types: record.row.types,
+      equipment: record.row.equipment,
+      equipmentChangedAt: record.row.equipmentChangedAt,
+    }
     if (sameRow(existing ?? null, next)) return false
     await database.userExerciseTypes.put(next)
     return true

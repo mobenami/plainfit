@@ -1,10 +1,10 @@
 -- Catalog tables: seeded, readable by every client, writable by none.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(25);
 
 -- Seed loaded
-select is((select count(*)::int from exercises),       37, 'seed: 37 exercises');
+select is((select count(*)::int from exercises),       40, 'seed: 40 exercises');
 select is((select count(*)::int from programs),         3, 'seed: 3 programs');
 select is((select count(*)::int from program_days),     6, 'seed: 6 program days');
 select is((select count(*)::int from program_slots),   38, 'seed: 38 program slots');
@@ -18,6 +18,22 @@ select is_empty(
   $$ select program_slug, day_code, chain from program_slots
      group by program_slug, day_code, chain having count(*) > 1 $$,
   'a chain appears at most once per program day');
+
+-- Pull-up bar spec AC3, AC4: equipment is known, sits at the top of its chain,
+-- and only the three bar exercises need it.
+select is(
+  (select array_agg(slug order by level) from exercises where equipment is not null),
+  array['scapular_pull_up', 'negative_pull_up', 'pull_up'],
+  'only Pull levels 6-8 need equipment');
+select is_empty(
+  $$ select e.slug from exercises e
+     where e.equipment is not null
+       and e.level <= (select max(f.level) from exercises f where f.chain = e.chain and f.equipment is null) $$,
+  'exercises that need equipment sit above every level of their chain that needs none');
+select is((select count(*)::int from exercises where equipment = 'pull_up_bar' and chain = 'pull'), 3,
+  'the bar exercises are in the Pull chain');
+select throws_ok($$ update exercises set equipment = 'rings' where slug = 'pull_up' $$,
+  '23514', null, 'unknown equipment is rejected');
 
 -- RLS enabled on every catalog table
 select ok(

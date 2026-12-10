@@ -9,6 +9,8 @@ import { LANGUAGE_KEY, PROGRAM_KEY, SELECTION_KEY } from '../data/syncRepository
 import { isLanguage, type Language } from '../i18n/language'
 import { isExerciseType, isValidSelection, type ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
+import { isEquipment } from '../domain/equipment'
+import type { Equipment } from '../data/catalog/types'
 
 export const SERVER_TABLE: Record<SyncedTable, string> = {
   placementResults: 'placement_results',
@@ -82,6 +84,25 @@ function typesOf(row: ServerRow): ExerciseType[] {
   return value
 }
 
+/** The selection's equipment (pull-up bar spec): known ids; null or missing (an old row) is none. */
+function equipmentOf(row: ServerRow): Equipment[] {
+  const value = row.equipment
+  if (value === null || value === undefined) return []
+  if (!Array.isArray(value) || !value.every((e) => typeof e === 'string' && isEquipment(e))) {
+    throw new Error('Column equipment has an unexpected shape')
+  }
+  // Safe: every item passed isEquipment above.
+  return value as Equipment[]
+}
+
+/** A plan entry: the fields progression reads (`topLevel` is optional; pull-up bar spec AC14). */
+function isPlanEntry(e: unknown): boolean {
+  return (
+    isObject(e) && typeof e.position === 'number' && typeof e.target === 'number' &&
+    (e.topLevel === undefined || typeof e.topLevel === 'number')
+  )
+}
+
 /** The language, checked at the boundary: 'en' or 'he' (Hebrew language support plan). */
 function languageOf(row: ServerRow): Language {
   const value = row.language
@@ -145,7 +166,7 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         status,
         startedAt: time(row, 'started_at'),
         endedAt: optionalTime(row, 'ended_at'),
-        plan: arrayOf<SessionPlanEntry>(row, 'plan', (e) => isObject(e) && typeof e.position === 'number' && typeof e.target === 'number'),
+        plan: arrayOf<SessionPlanEntry>(row, 'plan', isPlanEntry),
         skipped: arrayOf<number>(row, 'skipped', (e) => typeof e === 'number'),
         levelChanges: arrayOf<LevelChange>(row, 'level_changes', (e) => isObject(e) && typeof e.position === 'number'),
       }
@@ -164,7 +185,11 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         createdAt: time(row, 'created_at'),
       }
     case 'userExerciseTypes':
-      return { types: typesOf(row) }
+      return {
+        types: typesOf(row),
+        equipment: equipmentOf(row),
+        equipmentChangedAt: optionalTime(row, 'equipment_changed_at'),
+      }
     case 'userLanguage':
       return { language: languageOf(row) }
   }
@@ -231,7 +256,7 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
       const r = record.row
       // Never deleted locally (exercise types plan, decision 1), so never a tombstone.
       if (!r) throw new Error('The exercise types selection is never deleted on the server')
-      return { ...base, types: r.types }
+      return { ...base, types: r.types, equipment: r.equipment, equipment_changed_at: r.equipmentChangedAt }
     }
     case 'userLanguage': {
       const r = record.row

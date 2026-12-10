@@ -7,6 +7,13 @@ const NO_TESTS: readonly PlacementStep[] = []
 
 /** `/exercises`: tests come only from the selection screen, so a reload on a step returns there (exercise types spec AC17). */
 export function ExercisesLayout() {
-  const { types } = useLoaderData<ExercisesData>()
-  return <OnboardingLayout defaultTests={NO_TESTS} defaultTypes={types} defaultBackTo="/exercises" />
+  const { types, equipment } = useLoaderData<ExercisesData>()
+  return (
+    <OnboardingLayout
+      defaultTests={NO_TESTS}
+      defaultTypes={types}
+      defaultEquipment={equipment}
+      defaultBackTo="/exercises"
+    />
+  )
 }

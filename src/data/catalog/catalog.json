@@ -8,7 +8,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Hands on wall at shoulder height, body straight, chest to wall."
+      "cues": "Hands on wall at shoulder height, body straight, chest to wall.",
+      "equipment": null
     },
     {
       "slug": "incline_push_up",
@@ -18,7 +19,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Hands on a sturdy table or counter. Lower chest to the edge."
+      "cues": "Hands on a sturdy table or counter. Lower chest to the edge.",
+      "equipment": null
     },
     {
       "slug": "knee_push_up",
@@ -28,7 +30,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Straight line from knees to head. Elbows ~45 degrees."
+      "cues": "Straight line from knees to head. Elbows ~45 degrees.",
+      "equipment": null
     },
     {
       "slug": "push_up",
@@ -38,7 +41,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Body rigid, chest to fist height from floor, full lockout."
+      "cues": "Body rigid, chest to fist height from floor, full lockout.",
+      "equipment": null
     },
     {
       "slug": "decline_push_up",
@@ -48,7 +52,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Feet on a chair or sofa. Keep hips from sagging."
+      "cues": "Feet on a chair or sofa. Keep hips from sagging.",
+      "equipment": null
     },
     {
       "slug": "diamond_push_up",
@@ -58,7 +63,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Hands together under chest, elbows close to the body."
+      "cues": "Hands together under chest, elbows close to the body.",
+      "equipment": null
     },
     {
       "slug": "archer_push_up",
@@ -68,7 +74,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": true,
-      "cues": "Wide hands, shift weight to one arm, other arm straight."
+      "cues": "Wide hands, shift weight to one arm, other arm straight.",
+      "equipment": null
     },
     {
       "slug": "pike_push_up",
@@ -78,7 +85,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Hips high, inverted V. Lower head toward the floor between hands."
+      "cues": "Hips high, inverted V. Lower head toward the floor between hands.",
+      "equipment": null
     },
     {
       "slug": "elevated_pike_push_up",
@@ -88,7 +96,8 @@
       "category": "push",
       "measure": "reps",
       "perSide": false,
-      "cues": "Feet on a chair, hips over shoulders. Controlled descent."
+      "cues": "Feet on a chair, hips over shoulders. Controlled descent.",
+      "equipment": null
     },
     {
       "slug": "chair_assisted_squat",
@@ -98,7 +107,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": false,
-      "cues": "Sit back to touch a chair, stand without using hands if possible."
+      "cues": "Sit back to touch a chair, stand without using hands if possible.",
+      "equipment": null
     },
     {
       "slug": "bodyweight_squat",
@@ -108,7 +118,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": false,
-      "cues": "Feet shoulder width, hips below knees if comfortable, heels down."
+      "cues": "Feet shoulder width, hips below knees if comfortable, heels down.",
+      "equipment": null
     },
     {
       "slug": "split_squat",
@@ -118,7 +129,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "Staggered stance, back knee toward floor, front heel planted."
+      "cues": "Staggered stance, back knee toward floor, front heel planted.",
+      "equipment": null
     },
     {
       "slug": "bulgarian_split_squat",
@@ -128,7 +140,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "Rear foot on a chair. Slow down, drive through front heel."
+      "cues": "Rear foot on a chair. Slow down, drive through front heel.",
+      "equipment": null
     },
     {
       "slug": "assisted_pistol_squat",
@@ -138,7 +151,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "One leg, hold a door frame for balance. Sit to a low chair at first."
+      "cues": "One leg, hold a door frame for balance. Sit to a low chair at first.",
+      "equipment": null
     },
     {
       "slug": "glute_bridge",
@@ -148,7 +162,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": false,
-      "cues": "Feet flat, squeeze glutes to lift hips, pause at top."
+      "cues": "Feet flat, squeeze glutes to lift hips, pause at top.",
+      "equipment": null
     },
     {
       "slug": "single_leg_glute_bridge",
@@ -158,7 +173,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "One foot down, other leg extended. Keep hips level."
+      "cues": "One foot down, other leg extended. Keep hips level.",
+      "equipment": null
     },
     {
       "slug": "elevated_single_leg_hip_thrust",
@@ -168,7 +184,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "Upper back on sofa edge, one foot down, full hip extension."
+      "cues": "Upper back on sofa edge, one foot down, full hip extension.",
+      "equipment": null
     },
     {
       "slug": "calf_raise",
@@ -178,7 +195,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": false,
-      "cues": "Rise high on toes, 1 s pause, slow lower. Hold a wall for balance."
+      "cues": "Rise high on toes, 1 s pause, slow lower. Hold a wall for balance.",
+      "equipment": null
     },
     {
       "slug": "single_leg_calf_raise",
@@ -188,7 +206,8 @@
       "category": "legs",
       "measure": "reps",
       "perSide": true,
-      "cues": "On a step edge if available for full range."
+      "cues": "On a step edge if available for full range.",
+      "equipment": null
     },
     {
       "slug": "superman",
@@ -198,7 +217,8 @@
       "category": "pull",
       "measure": "reps",
       "perSide": false,
-      "cues": "Face down, lift chest and legs, squeeze shoulder blades, 2 s hold."
+      "cues": "Face down, lift chest and legs, squeeze shoulder blades, 2 s hold.",
+      "equipment": null
     },
     {
       "slug": "reverse_snow_angel",
@@ -208,7 +228,8 @@
       "category": "pull",
       "measure": "reps",
       "perSide": false,
-      "cues": "Face down, chest slightly lifted, sweep arms from hips to overhead."
+      "cues": "Face down, chest slightly lifted, sweep arms from hips to overhead.",
+      "equipment": null
     },
     {
       "slug": "prone_ytw",
@@ -218,7 +239,8 @@
       "category": "pull",
       "measure": "reps",
       "perSide": false,
-      "cues": "Face down, lift arms in Y, then T, then W shape = 1 rep."
+      "cues": "Face down, lift arms in Y, then T, then W shape = 1 rep.",
+      "equipment": null
     },
     {
       "slug": "towel_door_row",
@@ -228,7 +250,8 @@
       "category": "pull",
       "measure": "reps",
       "perSide": false,
-      "cues": "Towel around both handles of a CLOSED solid door. Stand on the side where the door opens away from you, so pulling presses it shut."
+      "cues": "Towel around both handles of a CLOSED solid door. Stand on the side where the door opens away from you, so pulling presses it shut.",
+      "equipment": null
     },
     {
       "slug": "table_inverted_row",
@@ -238,7 +261,8 @@
       "category": "pull",
       "measure": "reps",
       "perSide": false,
-      "cues": "Only under a heavy, solid table that cannot tip. Pull chest to the edge."
+      "cues": "Only under a heavy, solid table that cannot tip. Pull chest to the edge.",
+      "equipment": null
     },
     {
       "slug": "knee_plank",
@@ -248,7 +272,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Forearms and knees, straight line from knees to head."
+      "cues": "Forearms and knees, straight line from knees to head.",
+      "equipment": null
     },
     {
       "slug": "plank",
@@ -258,7 +283,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Forearms and toes, squeeze glutes, ribs down."
+      "cues": "Forearms and toes, squeeze glutes, ribs down.",
+      "equipment": null
     },
     {
       "slug": "plank_shoulder_tap",
@@ -268,7 +294,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "High plank, tap opposite shoulder, keep hips still."
+      "cues": "High plank, tap opposite shoulder, keep hips still.",
+      "equipment": null
     },
     {
       "slug": "long_lever_plank",
@@ -278,7 +305,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Elbows further forward than shoulders. Harder than it looks."
+      "cues": "Elbows further forward than shoulders. Harder than it looks.",
+      "equipment": null
     },
     {
       "slug": "dead_bug",
@@ -288,7 +316,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Lower back pressed to floor. Extend opposite arm and leg slowly, alternating sides for the whole time."
+      "cues": "Lower back pressed to floor. Extend opposite arm and leg slowly, alternating sides for the whole time.",
+      "equipment": null
     },
     {
       "slug": "tuck_hollow_hold",
@@ -298,7 +327,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Lower back down, knees tucked, shoulders off the floor."
+      "cues": "Lower back down, knees tucked, shoulders off the floor.",
+      "equipment": null
     },
     {
       "slug": "hollow_hold",
@@ -308,7 +338,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Arms overhead, legs straight and low, lower back glued down."
+      "cues": "Arms overhead, legs straight and low, lower back glued down.",
+      "equipment": null
     },
     {
       "slug": "knee_side_plank",
@@ -318,7 +349,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": true,
-      "cues": "Forearm and knee, hips lifted in a straight line."
+      "cues": "Forearm and knee, hips lifted in a straight line.",
+      "equipment": null
     },
     {
       "slug": "side_plank",
@@ -328,7 +360,8 @@
       "category": "core",
       "measure": "seconds",
       "perSide": true,
-      "cues": "Forearm and feet stacked, hips high."
+      "cues": "Forearm and feet stacked, hips high.",
+      "equipment": null
     },
     {
       "slug": "jumping_jacks",
@@ -338,7 +371,8 @@
       "category": "cardio",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Light and rhythmic. Step-jacks for a low-impact option."
+      "cues": "Light and rhythmic. Step-jacks for a low-impact option.",
+      "equipment": null
     },
     {
       "slug": "mountain_climbers",
@@ -348,7 +382,8 @@
       "category": "cardio",
       "measure": "seconds",
       "perSide": false,
-      "cues": "High plank, drive knees to chest alternately, hips low."
+      "cues": "High plank, drive knees to chest alternately, hips low.",
+      "equipment": null
     },
     {
       "slug": "half_burpee",
@@ -358,7 +393,8 @@
       "category": "cardio",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Squat, hands down, jump or step back to plank, return, stand."
+      "cues": "Squat, hands down, jump or step back to plank, return, stand.",
+      "equipment": null
     },
     {
       "slug": "burpee",
@@ -368,7 +404,41 @@
       "category": "cardio",
       "measure": "seconds",
       "perSide": false,
-      "cues": "Full burpee with chest to floor and a jump at the top."
+      "cues": "Full burpee with chest to floor and a jump at the top.",
+      "equipment": null
+    },
+    {
+      "slug": "scapular_pull_up",
+      "name": "Scapular Pull-up",
+      "chain": "pull",
+      "level": 6,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hang from the bar with straight arms. Pull your shoulders down and back to lift your body a little, then lower.",
+      "equipment": "pull_up_bar"
+    },
+    {
+      "slug": "negative_pull_up",
+      "name": "Negative Pull-up",
+      "chain": "pull",
+      "level": 7,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Jump or step up so your chin is over the bar. Lower yourself slowly, about 3-5 s, to straight arms.",
+      "equipment": "pull_up_bar"
+    },
+    {
+      "slug": "pull_up",
+      "name": "Pull-up",
+      "chain": "pull",
+      "level": 8,
+      "category": "pull",
+      "measure": "reps",
+      "perSide": false,
+      "cues": "Hang with straight arms, palms facing away. Pull until your chin is over the bar, then lower with control.",
+      "equipment": "pull_up_bar"
     }
   ],
   "programs": [

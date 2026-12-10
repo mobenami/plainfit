@@ -53,9 +53,21 @@ const cases: { name: string; record: SyncRecord; written: Record<string, unknown
   },
   {
     name: 'exercise types selection',
-    record: { table: 'userExerciseTypes', key: 'selection', modifiedAt: T, row: { types: ['squat', 'pull', 'finishers'] } },
-    written: { user_id: USER, modified_at: T, deleted: false, types: ['squat', 'pull', 'finishers'] },
+    record: {
+      table: 'userExerciseTypes', key: 'selection', modifiedAt: T,
+      row: { types: ['squat', 'pull', 'finishers'], equipment: [], equipmentChangedAt: null },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['squat', 'pull', 'finishers'], equipment: [], equipment_changed_at: null },
     returned: {},
+  },
+  {
+    name: 'exercise types selection with a pull-up bar (pull-up bar spec AC17)',
+    record: {
+      table: 'userExerciseTypes', key: 'selection', modifiedAt: T,
+      row: { types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: T },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['pull'], equipment: ['pull_up_bar'], equipment_changed_at: T },
+    returned: { equipment_changed_at: '2026-12-01T08:00:00.000000+00:00' },
   },
   {
     name: 'language choice (Hebrew language support plan)',
@@ -139,6 +151,24 @@ describe('toServer and fromServer', () => {
     expect(() => fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types })).toThrow()
   })
 
+  // Pull-up bar spec AC17: a row from before the column, or with it null, has no equipment.
+  it.each([
+    ['missing', {}],
+    ['null', { equipment: null, equipment_changed_at: null }],
+  ])('reads equipment %s as none', (_name, extra) => {
+    const back = fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types: ['pull'], ...extra })
+    expect(back.record.row).toEqual({ types: ['pull'], equipment: [], equipmentChangedAt: null })
+  })
+
+  it.each([
+    ['an unknown id', ['rings']],
+    ['not a list', 'pull_up_bar'],
+  ])('rejects equipment with %s', (_name, equipment) => {
+    expect(() =>
+      fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types: ['pull'], equipment }),
+    ).toThrow('Column equipment has an unexpected shape')
+  })
+
   it('never writes a language tombstone, and reads a pulled one as a delete keyed by the language key', () => {
     expect(() => toServer({ table: 'userLanguage', key: 'language', modifiedAt: T, row: null }, USER)).toThrow()
     const back = fromServer('userLanguage', { user_id: USER, modified_at: T, deleted: true, server_updated_at: T, language: null })
@@ -183,10 +213,16 @@ describe('jsonb shape checks', () => {
   it.each([
     ['plan not an array', { plan: { position: 1 } }],
     ['plan item without a target', { plan: [{ position: 1 }] }],
+    ['plan item with a non-number topLevel', { plan: [{ position: 1, target: 9, topLevel: '8' }] }],
     ['skipped with a string', { skipped: ['1'] }],
     ['level_changes item without a position', { level_changes: [{}] }],
   ])('rejects a workout with %s', (_name, bad) => {
     expect(() => fromServer('workoutSessions', { ...session, ...bad })).toThrow(/unexpected shape/)
+  })
+
+  it('keeps a plan item\'s topLevel (pull-up bar spec AC14)', () => {
+    const back = fromServer('workoutSessions', { ...session, plan: [{ position: 1, target: 9, topLevel: 8 }] })
+    expect(back.record.row).toMatchObject({ plan: [{ position: 1, target: 9, topLevel: 8 }] })
   })
 
   it('rejects a malformed retest', () => {

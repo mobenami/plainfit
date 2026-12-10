@@ -45,7 +45,11 @@ describe('choosing exercise types in onboarding (exercise types spec AC1-AC6)', 
     expect(await screen.findByRole('heading', { level: 1, name: 'Choose your exercises' })).toBeInTheDocument()
     expect(path(router)).toBe('/onboarding/exercises')
     expect(screen.getByText('Your workouts include only the types you pick. You can change this later.')).toBeInTheDocument()
-    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent)).toEqual(LABELS)
+    // The ten types, then the Equipment section's checkbox (pull-up bar spec AC5).
+    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent)).toEqual([
+      ...LABELS,
+      'Pull-up bar',
+    ])
     for (const label of LABELS) expect(checkbox(label)).toBeChecked()
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/onboarding')
   })
@@ -196,7 +200,7 @@ describe('/exercises (exercise types spec AC15-AC21, AC27)', () => {
   it('AC18: checking Push again after unchecking it saves with no test', async () => {
     await seedProgram(INTERMEDIATE)
     const { saveExerciseTypes } = await import('../data/exerciseTypesRepository')
-    await saveExerciseTypes({ types: ALL_TYPES.filter((t) => t !== 'push'), tests: [], results: NONE, now: new Date() })
+    await saveExerciseTypes({ equipment: [], types: ALL_TYPES.filter((t) => t !== 'push'), tests: [], results: NONE, now: new Date() })
     const { user } = renderRoute('/exercises')
     await screen.findByRole('heading', { name: 'Your exercises' })
     await user.click(checkbox('Push'))
@@ -244,6 +248,98 @@ describe('/exercises (exercise types spec AC15-AC21, AC27)', () => {
     const { router } = renderRoute('/exercises')
     await screen.findByRole('button', { name: 'Start placement test' })
     expect(path(router)).toBe('/onboarding')
+  })
+})
+
+describe('the pull-up bar option (pull-up bar spec AC5-AC8)', () => {
+  const ADVANCED = { pushUpsMax: 30, squats60s: 50, plankSec: 100 }
+  const bar = () => checkbox('Pull-up bar')
+
+  it('AC5, AC6: onboarding shows the Equipment section, unchecked', async () => {
+    renderRoute('/onboarding/exercises')
+    await screen.findByRole('heading', { level: 1, name: 'Choose your exercises' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Equipment' })).toBeInTheDocument()
+    expect(screen.getByText('Check what you have at home.')).toBeInTheDocument()
+    expect(bar()).not.toBeChecked()
+  })
+
+  it('AC7: only the bar checked is not a valid selection', async () => {
+    const { user, router } = renderRoute('/onboarding/exercises')
+    await screen.findByRole('heading', { name: 'Choose your exercises' })
+    await choose(user, [])
+    await user.click(bar())
+    await user.click(screen.getByRole('button', { name: 'See my program' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose at least one exercise type besides Finishers.')
+    expect(path(router)).toBe('/onboarding/exercises')
+  })
+
+  it('AC7: the bar adds no test; with only Pull it submits from the screen and is saved', async () => {
+    const { user } = renderRoute('/onboarding/exercises')
+    await screen.findByRole('heading', { name: 'Choose your exercises' })
+    await choose(user, ['Pull'])
+    await user.click(bar())
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'See my program' }))
+    await screen.findByRole('heading', { name: 'Beginner Full Body' })
+    expect((await getSavedProgram())?.equipment).toEqual(['pull_up_bar'])
+  })
+
+  it('carries the bar through the test steps to the onboarding save', async () => {
+    const { user } = renderRoute('/onboarding/exercises')
+    await screen.findByRole('heading', { name: 'Choose your exercises' })
+    await choose(user, ['Push', 'Pull'])
+    await user.click(bar())
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('heading', { name: 'Push-ups' })
+    await setStepper(user, 'Push-ups done', 14)
+    await user.click(screen.getByRole('button', { name: 'See my program' }))
+    await screen.findByRole('heading', { name: /Full Body/ })
+    expect((await getSavedProgram())?.equipment).toEqual(['pull_up_bar'])
+  })
+
+  it('AC8: on /exercises, checking only the bar saves in one step, opens home and stays checked', async () => {
+    await seedProgram(ADVANCED)
+    const { user, router } = renderRoute('/exercises')
+    await screen.findByRole('heading', { name: 'Your exercises' })
+    expect(bar()).not.toBeChecked()
+    await user.click(bar())
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Next workout: Workout A: Push, legs and hips')
+    expect(path(router)).toBe('/')
+    expect((await getSavedProgram())?.equipment).toEqual(['pull_up_bar'])
+    expect((await getSavedProgram())?.program.slug).toBe('advanced_3x')
+    cleanup()
+    renderRoute('/exercises')
+    await screen.findByRole('heading', { name: 'Your exercises' })
+    expect(bar()).toBeChecked()
+  })
+
+  it('AC8: a failed save keeps the bar checked and changes nothing', async () => {
+    const { saveExerciseTypes } = await import('../data/exerciseTypesRepository')
+    vi.mocked(saveExerciseTypes).mockRejectedValueOnce(new Error('disk full'))
+    await seedProgram(ADVANCED)
+    const { user } = renderRoute('/exercises')
+    await screen.findByRole('heading', { name: 'Your exercises' })
+    await user.click(bar())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save your exercises on this device. Try again.")
+    expect(bar()).toBeChecked()
+    expect((await getSavedProgram())?.equipment).toEqual([])
+  })
+
+  it('AC12: home shows Table Inverted Row for stored Pull 7 without the bar, Negative Pull-up with it', async () => {
+    await seedProgram(ADVANCED)
+    await db.userChainLevels.put({ chain: 'pull', level: 7, updatedAt: '2026-12-03T09:00:00.000Z' })
+    renderRoute('/')
+    await screen.findByText('Next workout: Workout A: Push, legs and hips')
+    expect(screen.getByText('Table Inverted Row')).toBeInTheDocument()
+    cleanup()
+    const { saveExerciseTypes } = await import('../data/exerciseTypesRepository')
+    await saveExerciseTypes({ equipment: ['pull_up_bar'], types: [...ALL_TYPES], tests: [], results: NONE, now: new Date() })
+    renderRoute('/')
+    await screen.findByText('Next workout: Workout A: Push, legs and hips')
+    expect(screen.getByText('Negative Pull-up')).toBeInTheDocument()
   })
 })
 

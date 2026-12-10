@@ -3,7 +3,8 @@
 // specs/features/20261203-1242-workout-player.md (AC30-AC40). Pure: time is a
 // parameter and nothing here reads the clock, Dexie or the network.
 
-import type { Catalog, ProgramSlot } from '../data/catalog/types'
+import type { Catalog, Equipment, ProgramSlot } from '../data/catalog/types'
+import { availableTopLevel, shownExercise } from './equipment'
 import type { LevelChange, LoggedSet, Rating, SessionPlanEntry } from './workout'
 
 /** A slot's allowed target range. */
@@ -137,6 +138,7 @@ export function applyDeload(baseSets: number): number {
 
 export interface PlanSlotInput {
   slot: ProgramSlot
+  /** The stored chain level; the plan shows the level the equipment allows (pull-up bar spec AC12). */
   level: number
   placementValue: number | null
   last: LastSlotSession | null
@@ -149,15 +151,16 @@ export interface PlanSlotInput {
  */
 export function planSession(
   slots: PlanSlotInput[],
-  options: { onBreak: boolean; deload: boolean },
+  options: { onBreak: boolean; deload: boolean; equipment: readonly Equipment[] },
   catalog: Catalog,
 ): SessionPlanEntry[] {
   return slots.map(({ slot, level, placementValue, last }) => {
-    const exercise = exerciseIn(catalog, slot.chain, level)
+    const exercise = shownExercise(catalog, slot.chain, level, options.equipment)
+    const top = availableTopLevel(catalog, slot.chain, options.equipment)
     const prescription = prescribeSlot({
       slot,
-      level,
-      topLevel: topLevel(catalog, slot.chain),
+      level: exercise.level,
+      topLevel: top,
       placementValue,
       last,
     })
@@ -168,6 +171,7 @@ export function planSession(
       baseSets: prescription.baseSets,
       sets: options.deload ? applyDeload(prescription.baseSets) : prescription.baseSets,
       target: options.onBreak ? applyBreak(prescription.target, slot) : prescription.target,
+      topLevel: top,
     }
   })
 }
@@ -213,7 +217,10 @@ export function endOfSessionChanges(input: SessionEndInput, catalog: Catalog): S
     )
     const base = { position: entry.position, chain: entry.chain }
     if (outcome.kind === 'max') {
-      if (exercise.level < topLevel(catalog, entry.chain)) {
+      // The top with the equipment the session started with (pull-up bar spec AC14);
+      // a plan from before the bar had none.
+      const top = entry.topLevel ?? availableTopLevel(catalog, entry.chain, [])
+      if (exercise.level < top) {
         const next = exerciseIn(catalog, entry.chain, exercise.level + 1)
         levels.push({ chain: entry.chain, level: next.level })
         changes.push({ ...base, kind: 'up', fromSlug: exercise.slug, toSlug: next.slug })
@@ -235,7 +242,3 @@ function exerciseIn(catalog: Catalog, chain: string, level: number) {
   return exercise
 }
 
-/** The highest level in a chain. */
-export function topLevel(catalog: Catalog, chain: string): number {
-  return Math.max(...catalog.exercises.filter((e) => e.chain === chain).map((e) => e.level))
-}

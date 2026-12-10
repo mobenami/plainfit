@@ -3,3 +3,15 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+/* Pull-up bar spec AC5: the Equipment section below the types. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.heading {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}

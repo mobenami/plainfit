@@ -24,7 +24,7 @@ export function PushUpsScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, setDraft, types, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, setDraft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
   const [count, setCount] = useState(draft.pushUps ?? 0)
   const navigate = useNavigate()
   const submit = usePlacementSubmit()
@@ -63,7 +63,7 @@ export function PushUpsScreen({
           setCount(value)
         }}
       />
-      {!next && <PlacementForm types={types} tests={tests} values={{ pushUps: count }} onSubmit={submit.onSubmit} />}
+      {!next && <PlacementForm types={types} equipment={equipment} tests={tests} values={{ pushUps: count }} onSubmit={submit.onSubmit} />}
       <PlacementAlerts failed={submit.failed} blocked={submit.blocked} saveErrorMessage={t.placement.saveError[saveError]} />
     </Screen>
   )

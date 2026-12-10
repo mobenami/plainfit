@@ -30,7 +30,7 @@ const figures = figureSlugs().map((slug) => {
 describe('exercise figures (exercise illustrations AC1, AC2, AC3)', () => {
   it('has a drawing for every catalog exercise and none for anything else', () => {
     expect(figureSlugs().toSorted()).toEqual(catalog.exercises.map((e) => e.slug).toSorted())
-    expect(figureSlugs()).toHaveLength(37)
+    expect(figureSlugs()).toHaveLength(40)
   })
 
   it.each(figures)('$slug has 2 to 4 poses and a valid still frame', ({ figure }) => {

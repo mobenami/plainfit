@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import { catalogFor } from '../i18n/catalog'
 import { formatsFor } from '../i18n/formats'
+import { ALL_TYPES } from './exerciseTypes'
 import { assignProgram } from './placement'
 import { dayExercises, dayLabel } from './program'
 
@@ -9,7 +10,7 @@ const en = formatsFor('en')
 
 const names = (results: { pushUpsMax: number; squats60s: number; plankSec: number }) => {
   const { programSlug, chainLevels } = assignProgram(results, catalog)
-  return dayExercises(programSlug, chainLevels, catalog, en).map((d) => [
+  return dayExercises(programSlug, chainLevels, catalog, en, ALL_TYPES, []).map((d) => [
     d.label,
     d.exercises.map((e) => e.name),
   ])
@@ -56,7 +57,7 @@ describe('dayExercises', () => {
   })
 
   it('falls back to the slot default level for a chain without a saved level', () => {
-    const [dayA] = dayExercises('beginner_3x', [], catalog, en)
+    const [dayA] = dayExercises('beginner_3x', [], catalog, en, ALL_TYPES, [])
     expect(dayA?.exercises.map((e) => e.name)).toEqual([
       'Chair-assisted Squat',
       'Incline Push-up',
@@ -80,7 +81,7 @@ describe('dayLabel (history spec AC8, AC12, AC14)', () => {
 
 describe('Hebrew labels and names (Hebrew language support spec AC9, AC10)', () => {
   it('labels a day with a Hebrew day letter and name, and lists Hebrew exercise names', () => {
-    const [dayA] = dayExercises('beginner_3x', [], catalogFor('he'), formatsFor('he'))
+    const [dayA] = dayExercises('beginner_3x', [], catalogFor('he'), formatsFor('he'), ALL_TYPES, [])
     expect(dayA?.label).toBe('אימון א׳: דחיקה, רגליים ואגן')
     expect(dayA?.exercises[0]?.name).toBe('סקוואט בעזרת כיסא')
     expect(dayLabel('intermediate_3x', 'B', catalogFor('he'), formatsFor('he'))).toBe('אימון ב׳: כתפיים, רגליים וליבה')
@@ -89,10 +90,25 @@ describe('Hebrew labels and names (Hebrew language support spec AC9, AC10)', () 
 
 describe('dayExercises with a selection (exercise types spec AC9, AC13)', () => {
   it('lists the adapted days: dropped types gone, an added slot before the finisher', () => {
-    const days = dayExercises('advanced_3x', [{ chain: 'hinge', level: 2 }], catalog, en, ['hinge', 'finishers'])
+    const days = dayExercises('advanced_3x', [{ chain: 'hinge', level: 2 }], catalog, en, ['hinge', 'finishers'], [])
     expect(days.map((d) => d.exercises.map((e) => e.slug))).toEqual([
       ['single_leg_glute_bridge', 'burpee'],
       ['single_leg_glute_bridge', 'mountain_climbers'],
     ])
+  })
+})
+
+describe('dayExercises with equipment (pull-up bar spec AC12)', () => {
+  const pullOf = (equipment: Parameters<typeof dayExercises>[5]) =>
+    dayExercises('advanced_3x', [{ chain: 'pull', level: 7 }], catalog, en, ['pull'], equipment).map(
+      (d) => d.exercises.map((e) => e.slug),
+    )
+
+  it('shows Table Inverted Row for stored level 7 without the bar', () => {
+    expect(pullOf([])).toEqual([['table_inverted_row'], ['table_inverted_row']])
+  })
+
+  it('shows Negative Pull-up for stored level 7 with the bar', () => {
+    expect(pullOf(['pull_up_bar'])).toEqual([['negative_pull_up'], ['negative_pull_up']])
   })
 })

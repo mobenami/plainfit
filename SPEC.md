@@ -21,9 +21,9 @@ A simple bodyweight workout app for training at home. It picks the right exercis
 - **User data (to add, all with RLS `user_id = auth.uid()`):**
   - `user_programs`: user_id, program_slug, started_at, next_day_code, retest_dismissed_at (last "Not now" on the 5-week retest prompt; null if none)
   - `user_chain_levels`: user_id, chain, level, level_updated_at (when the level last changed; progression reads it)
-  - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target; fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
+  - `workout_sessions`: id, user_id, program_slug, day_code, status ('active'|'ended'), started_at, ended_at, plan (per slot: position, chain, exercise_slug, base_sets, sets, target, top_level (the chain's top with the user's equipment); fixed at start), skipped (slot positions), level_changes (too-hard drops and end-of-session changes). Progression reads plan, skipped and level_changes, so sync must carry them.
   - `sets`: id, session_id, slot_position, exercise_slug, set_number, target, result (reps or seconds), rating ('easy'|'good'|'hard'), created_at
-  - The user's selected exercise types (see "Exercise types"), synced like the program (later change wins).
+  - The user's selected exercise types and equipment (see "Exercise types" and "Pull-up bar"), synced like the program (later change wins).
   - `placement_results`: user_id, push_ups_max, squats_60s, plank_sec (each null for a test not taken), taken_at, retest (null for the onboarding test; for a retest: previous results, from and to program, raised chains with old and new level). The retest result screen reads it, so sync must carry it.
 - Use client-generated UUIDs so offline-created rows sync without conflicts.
 - **Sync:** every user table also has `modified_at` (the client's time of the change; the later change wins per row), `server_updated_at` (the pull cursor) and `deleted` (a tombstone). On the device, an outbox records each local change until it is uploaded.
@@ -49,10 +49,17 @@ Spec: `specs/features/20261207-1422-choose-exercise-types.md`.
 - Placement and retests test only the selected tested types (Push, Squat, Plank). Selecting a tested type later that has no level runs just its test, which sets only that chain's starting level and initial target. Unselecting a type keeps its level and history; selecting it again resumes them with no test.
 - An added slot's target history is that same added slot (program, day, chain).
 
+## Pull-up bar (decided 2026-12-10)
+Spec: `specs/features/20261210-1831-hebrew-program-names-and-pull-up-bar.md`.
+- The exercises screens have an "Equipment" section with one checkbox, "Pull-up bar", unchecked by default. It is not an exercise type: it never counts toward a valid selection and never adds a test.
+- The Pull chain has three bar levels above Table Inverted Row (5): Scapular Pull-up (6), Negative Pull-up (7), Pull-up (8). Exercises that need equipment sit at the top of their chain.
+- A chain shows the highest level at or below the stored level that the user's equipment allows, and that is also its top for progression. Without the bar, Pull tops out at 5 (+1 set). The stored level never changes because of equipment, so a user at 7 who unchecks the bar does Table Inverted Row, and gets Negative Pull-up back when they check it again.
+- A workout keeps the top it started with: a toggle during a workout applies from the next start.
+
 ## Progression logic (pure TS module, unit-tested)
 - **Level per chain, target per slot.** The user has one level per chain, shared by every slot that uses that chain (a level change on Day A also applies on Day B). Each slot has its own target, computed from that slot's own history (same program, day and position) and kept within that slot's [target_min, target_max].
 - **Initial target:** ~65% of placement max, clamped to [target_min, target_max]. Chains without a placement test start at target_min.
-- **Variant change:** when the chain's level changes (up, down, or "Too hard / pain"), every slot on that chain restarts at its target_min.
+- **Variant change:** when the chain's level changes (up, down, or "Too hard / pain"), every slot on that chain restarts at its target_min. So does a change of equipment that changes the exercise a chain shows.
 - **After each exercise (double progression):**
   - all sets ≥ target_max → level up the chain (if a next level exists, else +1 set up to 5), reset target to target_min
   - all sets hit target → target +1 (+2 if rated "easy")

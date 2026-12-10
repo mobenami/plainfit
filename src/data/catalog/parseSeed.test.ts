@@ -17,8 +17,24 @@ describe('parseSeed', () => {
         measure: 'reps',
         perSide: true,
         cues: null,
+        equipment: null,
       },
     ])
+  })
+
+  // Pull-up bar spec AC3.
+  it('reads the equipment column when an insert has it, and null when it does not', () => {
+    const sql = `insert into exercises ${exerciseCols} values ('a', 'A', 'pull', 1, 'pull', 'reps', false, null);
+      insert into exercises (slug, name, chain, level, category, measure, per_side, cues, equipment) values
+        ('b', 'B', 'pull', 2, 'pull', 'reps', false, null, 'pull_up_bar'),
+        ('c', 'C', 'pull', 3, 'pull', 'reps', false, null, null);`
+    expect(parseSeed(sql).exercises.map((e) => e.equipment)).toEqual([null, 'pull_up_bar', null])
+  })
+
+  it('throws on unknown equipment', () => {
+    const sql = `insert into exercises (slug, name, chain, level, category, measure, per_side, cues, equipment) values
+      ('b', 'B', 'pull', 2, 'pull', 'reps', false, null, 'rings');`
+    expect(() => parseSeed(sql)).toThrow('Unexpected equipment: rings')
   })
 
   it('ignores comments between rows and statements, and keeps -- inside strings', () => {

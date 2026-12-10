@@ -29,7 +29,7 @@ export function SquatsScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, setDraft, types, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, setDraft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
   const navigate = useNavigate()
   const [count, setCount] = useState(draft.squats ?? 0)
   const submit = usePlacementSubmit()
@@ -107,6 +107,7 @@ export function SquatsScreen({
       {ended && !next && (
         <PlacementForm
           types={types}
+          equipment={equipment}
           tests={tests}
           values={{ pushUps: draft.pushUps, squats: count }}
           onSubmit={submit.onSubmit}

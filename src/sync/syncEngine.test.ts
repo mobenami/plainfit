@@ -413,7 +413,7 @@ describe('exercise types selection sync (exercise types spec AC29)', () => {
 
     // A drops Push at 09:00; B, not yet synced, ends a workout at 10:00 (a later program write).
     vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
-    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
+    await saveExerciseTypes({ equipment: [], types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
     vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
     await playWorkout(b.db, '2026-12-03T10:00:00.000Z')
 
@@ -441,9 +441,9 @@ describe('exercise types selection sync (exercise types spec AC29)', () => {
     await b.engine.syncAfterSignIn(USER)
 
     vi.setSystemTime(new Date('2026-12-03T09:00:00.000Z'))
-    await saveExerciseTypes({ types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
+    await saveExerciseTypes({ equipment: [], types: WITHOUT_PUSH, tests: [], results: NONE, now: new Date() }, a.db)
     vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'))
-    await saveExerciseTypes({ types: ['squat', 'plank'], tests: [], results: NONE, now: new Date() }, b.db)
+    await saveExerciseTypes({ equipment: [], types: ['squat', 'plank'], tests: [], results: NONE, now: new Date() }, b.db)
 
     await b.engine.sync()
     await a.engine.sync()
@@ -461,7 +461,7 @@ describe('exercise types selection sync (exercise types spec AC29)', () => {
     )
     await a.engine.syncAfterSignIn(USER)
     expect(server.rows(USER, 'userExerciseTypes')).toEqual([
-      expect.objectContaining({ row: { types: ['pull'] } }),
+      expect.objectContaining({ row: { types: ['pull'], equipment: [], equipmentChangedAt: null } }),
     ])
     const b = device(server)
     await b.engine.syncAfterSignIn(USER)

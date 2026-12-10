@@ -7,6 +7,7 @@
 import type {
   Catalog,
   Category,
+  Equipment,
   Exercise,
   Measure,
   PlacementRule,
@@ -198,6 +199,7 @@ const CATEGORIES: readonly Category[] = ['push', 'legs', 'pull', 'core', 'cardio
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 const LEVELS: readonly ProgramLevel[] = ['beginner', 'intermediate', 'advanced']
 const TESTS: readonly PlacementTest[] = ['push_ups_max', 'squats_60s', 'plank_sec']
+const EQUIPMENT: readonly Equipment[] = ['pull_up_bar']
 
 export function parseSeed(sql: string): Catalog {
   const byTable: Record<TableName, Row[]> = {
@@ -223,6 +225,8 @@ export function parseSeed(sql: string): Catalog {
     measure: oneOf(r, 'measure', MEASURES),
     perSide: bool(r, 'per_side'),
     cues: strOrNull(r, 'cues'),
+    // An insert without the column means no equipment (the column defaults to null).
+    equipment: r['equipment'] === undefined || r['equipment'] === null ? null : oneOf(r, 'equipment', EQUIPMENT),
   }))
   const programs: Program[] = byTable.programs.map((r) => ({
     slug: str(r, 'slug'),

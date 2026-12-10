@@ -5,6 +5,7 @@ import { getLatestRetest, RetestBlockedError, saveRetest, type LatestRetest } fr
 import { getActiveSession } from '../data/workoutRepository'
 import { testsFor, type ExerciseType, type PlacementStep } from '../domain/exerciseTypes'
 import { dayExercises, type DayPlan } from '../domain/program'
+import type { Equipment } from '../data/catalog/types'
 import type { PlacementActionData } from './loaders'
 import { parsePlacementForm } from './parsePlacementForm'
 
@@ -14,6 +15,7 @@ export interface RetestData {
   /** The selected tested types' tests, in order (exercise types spec AC23). */
   tests: PlacementStep[]
   types: ExerciseType[]
+  equipment: Equipment[]
   /** "push-ups and a plank hold" (exercise types spec AC24). */
   testsText: string
 }
@@ -31,6 +33,7 @@ export async function retestLoader(): Promise<RetestData | Response> {
     blocked: (await getActiveSession()) !== null,
     tests,
     types: saved.exerciseTypes,
+    equipment: saved.equipment,
     testsText: displayText().formats.testList(tests),
   }
 }
@@ -83,5 +86,5 @@ export async function retestResultLoader(): Promise<RetestResultData | Response>
   const retest = await getLatestRetest()
   if (!retest) return redirect('/')
   const { catalog: shown, formats } = displayText()
-  return { retest, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes) }
+  return { retest, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment) }
 }
