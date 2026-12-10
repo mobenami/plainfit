@@ -5,6 +5,7 @@ import { Screen } from '../../components/Screen'
 import { Switch } from '../../components/Switch'
 import { Timer } from '../../components/Timer'
 import { useCountdown } from '../../hooks/useCountdown'
+import { useT } from '../../hooks/useLanguage'
 import styles from './Workout.module.css'
 
 interface RestStepProps {
@@ -24,6 +25,7 @@ interface RestStepProps {
 /** The rest countdown between sets (spec AC15, AC16, AC20). */
 export function RestStep(props: RestStepProps) {
   const { onDone, onCue } = props
+  const t = useT()
   const countdown = useCountdown(props.restSec, () => {
     onCue()
     onDone()
@@ -38,23 +40,23 @@ export function RestStep(props: RestStepProps) {
     <Screen
       actions={
         <>
-          <Button variant="secondary" aria-label="Add 15 seconds" onClick={() => countdown.addSeconds(15)}>
-            +15 s
+          <Button variant="secondary" aria-label={t.workout.addSeconds} onClick={() => countdown.addSeconds(15)}>
+            {t.workout.plusSeconds}
           </Button>
-          <Button onClick={onDone}>Skip rest</Button>
+          <Button onClick={onDone}>{t.workout.skipRest}</Button>
         </>
       }
     >
-      <h1 className={styles.heading}>Rest</h1>
-      <Timer label="Time left" seconds={countdown.remaining} />
+      <h1 className={styles.heading}>{t.workout.rest}</h1>
+      <Timer label={t.common.timeLeft} seconds={countdown.remaining} />
       <p className={`${styles.muted} ${styles.upNext}`}>
         <ExerciseThumbnail slug={props.upNextSlug} />
         {props.upNext}
       </p>
-      <Switch label="Sound" checked={props.soundOn} onChange={props.onSoundChange} />
+      <Switch label={t.workout.sound} checked={props.soundOn} onChange={props.onSoundChange} />
       {props.soundFailed && (
         <p role="alert" className={styles.alert}>
-          Couldn&apos;t save your workout on this device. Try again.
+          {t.workout.saveFailed}
         </p>
       )}
     </Screen>

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthFailure } from '../sync/authErrors'
 import { setSyncStatus } from '../sync/syncStatus'
 import { renderRoute, seedProgram } from '../test/renderRoute'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 const auth = vi.hoisted(() => ({
   getAuthState: vi.fn(),
@@ -20,6 +21,13 @@ const auth = vi.hoisted(() => ({
   deleteAccount: vi.fn(),
 }))
 vi.mock('../sync/auth', () => auth)
+
+/**
+ * A paragraph by its whole text: the email sits in its own <bdi> (Hebrew
+ * language support spec AC20), so the text spans two elements.
+ */
+const paragraph = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && element.textContent === text
 
 const GUEST = { status: 'guest' } as const
 const SIGNED_IN = { status: 'signed-in', userId: 'u1', email: 'a@example.test' } as const
@@ -81,7 +89,7 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
   it('sends one email and shows the check-email step with no code; resend and a different email (link AC1, AC6, AC12)', async () => {
     const { user } = renderRoute('/account')
     await sendEmail(user, ' a@example.test ')
-    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(await screen.findByText(paragraph('We sent a sign-in link to a@example.test.'))).toBeInTheDocument()
     expect(screen.getByText('Open the link to sign in. It works once, for 1 hour.')).toBeInTheDocument()
     expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
@@ -89,7 +97,7 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Send again' }))
     await waitFor(() => expect(auth.sendEmailSignIn).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(await screen.findByText(paragraph('We sent a sign-in link to a@example.test.'))).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Use a different email' }))
     expect(await screen.findByLabelText('Email')).toHaveValue('a@example.test')
@@ -117,7 +125,7 @@ describe('email sign-in (AC5, AC6, AC8)', () => {
     auth.sendEmailSignIn.mockRejectedValue(new AuthFailure(kind))
     await user.click(await screen.findByRole('button', { name: 'Send again' }))
     expect(await alert()).toHaveTextContent(text)
-    expect(screen.getByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(screen.getByText(paragraph('We sent a sign-in link to a@example.test.'))).toBeInTheDocument()
   })
 })
 
@@ -168,7 +176,7 @@ describe('Google and link returns (AC4, AC7)', () => {
     expect(await alert()).toHaveTextContent('This sign-in link has expired or was already used. Send a new email.')
     expect(router.state.location.search).toBe('')
     await sendEmail(user, 'a@example.test')
-    expect(await screen.findByText('We sent a sign-in link to a@example.test.')).toBeInTheDocument()
+    expect(await screen.findByText(paragraph('We sent a sign-in link to a@example.test.'))).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(auth.completeRedirect).toHaveBeenCalledTimes(1)
   })
@@ -265,7 +273,7 @@ describe('signed in (AC20, AC21, AC27)', () => {
 
   it('shows the email, the status, Sign out and Delete account', async () => {
     renderRoute('/account')
-    expect(await screen.findByText('Signed in as a@example.test')).toBeInTheDocument()
+    expect(await screen.findByText(paragraph('Signed in as a@example.test'))).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('All changes are synced.')
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument()
@@ -285,7 +293,7 @@ describe('signed in (AC20, AC21, AC27)', () => {
 
   it.each(['?code=abc', '?token_hash=pkce_abc&type=email'])('ignores a sign-in link (%s) while already signed in (no silent account switch)', async (search) => {
     renderRoute(`/account${search}`)
-    expect(await screen.findByText('Signed in as a@example.test')).toBeInTheDocument()
+    expect(await screen.findByText(paragraph('Signed in as a@example.test'))).toBeInTheDocument()
     expect(auth.completeRedirect).not.toHaveBeenCalled()
   })
 
@@ -365,5 +373,27 @@ describe('sign out and delete (AC22-AC24)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Delete account?' })
     await user.click(within(dialog).getByRole('button', { name: 'Delete account' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
+  })
+})
+
+describe('AccountScreen in Hebrew (Hebrew language support spec AC9, AC16, AC20)', () => {
+  it('shows the guest view in Hebrew', async () => {
+    setDisplayedLanguage('he')
+    auth.getAuthState.mockReturnValue(GUEST)
+    renderRoute('/account')
+    expect(await screen.findByRole('heading', { level: 1, name: 'חשבון' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'המשך עם Google' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'אימייל' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'שלח לי קישור התחברות' })).toBeInTheDocument()
+  })
+
+  it('wraps the email in <bdi> inside the Hebrew signed-in line', async () => {
+    setDisplayedLanguage('he')
+    auth.getAuthState.mockReturnValue(SIGNED_IN)
+    renderRoute('/account')
+    const line = await screen.findByText(paragraph('מחובר בתור a@example.test'))
+    expect(line.querySelector('bdi')).toHaveTextContent('a@example.test')
+    expect(screen.getByRole('button', { name: 'התנתק' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'מחק חשבון' })).toBeInTheDocument()
   })
 })

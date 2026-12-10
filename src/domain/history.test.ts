@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import type { Exercise } from '../data/catalog/types'
+import { catalogFor } from '../i18n/catalog'
+import { formatsFor } from '../i18n/formats'
 import {
-  formatWorkoutDate,
   newVariantSlugs,
   progressSeries,
   streak,
@@ -60,7 +61,7 @@ describe('streak (history spec AC1-AC3)', () => {
 describe('newVariantSlugs (history spec AC5-AC6)', () => {
   const startingLevels = assignProgram(P1, catalog).chainLevels
   const workoutB = (levels: { chain: string; level: number }[]): Exercise[] =>
-    dayExercises('beginner_3x', levels, catalog).find((d) => d.dayCode === 'B')?.exercises ?? []
+    dayExercises('beginner_3x', levels, catalog, formatsFor('en')).find((d) => d.dayCode === 'B')?.exercises ?? []
 
   it('tags nothing before the first level change', () => {
     const tagged = newVariantSlugs({
@@ -118,17 +119,6 @@ describe('newVariantSlugs (history spec AC5-AC6)', () => {
   })
 })
 
-describe('formatWorkoutDate (history spec AC9)', () => {
-  it.each([
-    { date: dec(1), now: dec(3), text: 'Dec 1' },
-    { date: new Date(2025, 11, 30, 10), now: new Date(2026, 0, 2, 10), text: 'Dec 30, 2025' },
-    { date: dec(1, 23), now: dec(1, 23), text: 'Dec 1' },
-    { date: new Date(2026, 0, 2, 0, 5), now: dec(3), text: 'Jan 2' },
-  ])('$text', ({ date, now, text }) => {
-    expect(formatWorkoutDate(date, now)).toBe(text)
-  })
-})
-
 describe('progressSeries (history spec AC15-AC17)', () => {
   const set = (exerciseSlug: string, result: number, minute: number, day: number) => ({
     exerciseSlug,
@@ -140,7 +130,7 @@ describe('progressSeries (history spec AC15-AC17)', () => {
     sets,
   })
   const series = (sessions: HistorySession[]) =>
-    progressSeries({ sessions, programSlug: 'beginner_3x', catalog, now: dec(20) })
+    progressSeries({ sessions, programSlug: 'beginner_3x', catalog, formats: formatsFor('en'), now: dec(20) })
 
   it('follows the AC17 example across a level up', () => {
     const result = series([
@@ -231,8 +221,27 @@ describe('progressSeries keeps unselected types (exercise types spec AC22)', () 
       sessions: [{ endedAt: dec(1, 11), sets: [{ exerciseSlug: 'pike_push_up', result: 6, createdAt: dec(1, 10) }] }],
       programSlug: 'beginner_3x',
       catalog,
+      formats: formatsFor('en'),
       now: dec(20),
     })
     expect(result.map((s) => s.chain)).toEqual(['shoulder'])
+  })
+})
+
+describe('progressSeries in Hebrew (Hebrew language support spec AC10, AC12, AC13)', () => {
+  it('titles, names, best sets and dates come from the Hebrew catalog and formats', () => {
+    const [result] = progressSeries({
+      sessions: [
+        { endedAt: dec(1, 11), sets: [{ exerciseSlug: 'split_squat', result: 12, createdAt: dec(1, 10) }] },
+      ],
+      programSlug: 'beginner_3x',
+      catalog: catalogFor('he'),
+      formats: formatsFor('he'),
+      now: dec(20),
+    })
+    expect(result?.title).toBe('סקוואט מפוצל')
+    expect(result?.points).toEqual([
+      { date: '1 בדצמ׳', exerciseSlug: 'split_squat', exercise: 'סקוואט מפוצל', value: 12, best: '12 חזרות לכל צד' },
+    ])
   })
 })

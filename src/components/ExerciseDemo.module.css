@@ -6,10 +6,10 @@
   background: var(--color-surface);
 }
 
-/* Overlaid on the demo's corner, so it adds no row (AC14). */
+/* Overlaid on the demo's end corner, so it adds no row (AC14). Logical, so it mirrors in Hebrew. */
 .toggle {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   min-width: var(--tap-target-min);
   min-height: var(--tap-target-min);

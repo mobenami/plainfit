@@ -3,32 +3,34 @@ import type { ResultData } from '../app/loaders'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { useCatalog, useT } from '../hooks/useLanguage'
 import { ProgramDays } from './placement/ProgramDays'
 import styles from './PlacementResultScreen.module.css'
 
 export function PlacementResultScreen() {
   const { saved, days } = useLoaderData<ResultData>()
   const navigate = useNavigate()
-  const { program, placementResult } = saved
+  const { placementResult } = saved
+  const t = useT()
+  // The program's name and description in the language on screen (Hebrew language support spec AC10).
+  const program = useCatalog().programs.find((p) => p.slug === saved.program.slug) ?? saved.program
 
   return (
-    <Screen actions={<Button onClick={() => navigate('/')}>Go to home</Button>}>
-      <ScreenHeader title="Your program" />
+    <Screen actions={<Button onClick={() => navigate('/')}>{t.common.goToHome}</Button>}>
+      <ScreenHeader title={t.result.title} />
       <section className={styles.card}>
         <h2 className={styles.programName}>{program.name}</h2>
         {program.description && <p className={styles.muted}>{program.description}</p>}
-        <p>
-          {program.daysPerWeek} days a week · about {program.estMinutes} min
-        </p>
+        <p>{t.result.daysAWeek(program.daysPerWeek, program.estMinutes)}</p>
       </section>
       {/* Exercise types spec AC9: only the tests taken; none taken, no list. */}
       {(placementResult.pushUpsMax !== null ||
         placementResult.squats60s !== null ||
         placementResult.plankSec !== null) && (
         <ul className={styles.results}>
-          {placementResult.pushUpsMax !== null && <li>Push-ups: {placementResult.pushUpsMax}</li>}
-          {placementResult.squats60s !== null && <li>Squats in 60 s: {placementResult.squats60s}</li>}
-          {placementResult.plankSec !== null && <li>Plank: {placementResult.plankSec} s</li>}
+          {placementResult.pushUpsMax !== null && <li>{t.result.pushUps(placementResult.pushUpsMax)}</li>}
+          {placementResult.squats60s !== null && <li>{t.result.squats(placementResult.squats60s)}</li>}
+          {placementResult.plankSec !== null && <li>{t.result.plank(placementResult.plankSec)}</li>}
         </ul>
       )}
       <ProgramDays days={days} />

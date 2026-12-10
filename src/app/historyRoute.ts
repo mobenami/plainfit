@@ -1,12 +1,12 @@
 import { redirect, type LoaderFunctionArgs } from 'react-router'
-import { catalog } from '../data/catalog'
 import { getEndedSession, getHistory } from '../data/historyRepository'
 import { getSavedProgram } from '../data/onboardingRepository'
 import type { LevelChange } from '../domain/workout'
 import { testsFor } from '../domain/exerciseTypes'
-import { formatWorkoutDate, progressSeries, type ChainSeries } from '../domain/history'
+import { progressSeries, type ChainSeries } from '../domain/history'
 import { dayLabel } from '../domain/program'
 import { formatSummaryLines, type FormattedLine } from '../domain/workout'
+import { displayText } from '../i18n/display'
 import { workoutTitle } from './loaders'
 
 export interface HistoryData {
@@ -23,6 +23,7 @@ export async function historyLoader(): Promise<HistoryData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
   const now = new Date()
+  const { catalog: shown, formats } = displayText()
   const { ended } = await getHistory()
   const sessions = ended.flatMap(({ session, sets }) =>
     session.endedAt
@@ -39,7 +40,7 @@ export async function historyLoader(): Promise<HistoryData | Response> {
       : [],
   )
   return {
-    series: progressSeries({ sessions, programSlug: saved.program.slug, catalog, now }),
+    series: progressSeries({ sessions, programSlug: saved.program.slug, catalog: shown, formats, now }),
     workouts: ended.map(({ session }) => ({ id: session.id, title: workoutTitle(session, now) })),
     canRetest: testsFor(saved.exerciseTypes).length > 0,
   }
@@ -61,10 +62,11 @@ export async function historyWorkoutLoader({
   const endedAt = found?.session.endedAt
   if (!found || !endedAt) return redirect('/history')
   const { session, sets } = found
+  const { catalog: shown, formats } = displayText()
   return {
-    label: dayLabel(session.programSlug, session.dayCode, catalog),
-    date: formatWorkoutDate(new Date(endedAt), new Date()),
-    lines: formatSummaryLines(session.plan, sets, catalog),
+    label: dayLabel(session.programSlug, session.dayCode, shown, formats),
+    date: formats.workoutDate(new Date(endedAt), new Date()),
+    lines: formatSummaryLines(session.plan, sets, shown, formats),
     levelChanges: session.levelChanges,
   }
 }

@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react'
+import { useT } from '../hooks/useLanguage'
 import styles from './Stepper.module.css'
 
 interface StepperProps {
@@ -30,6 +31,7 @@ function clampWhole(raw: number, min: number, max: number): number {
  */
 export function Stepper({ label, value, onChange, min = 0, max = 999 }: StepperProps) {
   const id = useId()
+  const t = useT()
   // What the field shows while focused; null when not editing.
   const [draft, setDraft] = useState<string | null>(null)
   const justFocused = useRef(false)
@@ -80,7 +82,7 @@ export function Stepper({ label, value, onChange, min = 0, max = 999 }: StepperP
       <div className={styles.row}>
         <button type="button" className={styles.step} onClick={() => step(-1)}>
           <span aria-hidden="true">−</span>
-          <span className={styles.visuallyHidden}>Decrease</span>
+          <span className={styles.visuallyHidden}>{t.common.decrease}</span>
         </button>
         <input
           id={id}
@@ -99,7 +101,7 @@ export function Stepper({ label, value, onChange, min = 0, max = 999 }: StepperP
         />
         <button type="button" className={styles.step} onClick={() => step(1)}>
           <span aria-hidden="true">+</span>
-          <span className={styles.visuallyHidden}>Increase</span>
+          <span className={styles.visuallyHidden}>{t.common.increase}</span>
         </button>
       </div>
     </div>

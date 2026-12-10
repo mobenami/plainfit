@@ -5,6 +5,7 @@
 import type { Catalog, Exercise } from '../data/catalog/types'
 import type { ChainLevel } from './placement'
 import { programWeek } from './progression'
+import type { TextFormats } from './textFormats'
 import { formatAmount } from './workout'
 
 export interface Streak {
@@ -63,16 +64,6 @@ export function newVariantSlugs(input: {
   return tagged
 }
 
-/** AC9: "Dec 1", or "Dec 30, 2025" outside the current year. Local time, always English. */
-export function formatWorkoutDate(date: Date, now: Date): string {
-  const sameYear = date.getFullYear() === now.getFullYear()
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  }).format(date)
-}
-
 export interface HistorySet {
   exerciseSlug: string
   result: number
@@ -111,7 +102,9 @@ export interface ChainSeries {
 export function progressSeries(input: {
   sessions: HistorySession[]
   programSlug: string
+  /** Localized to the screen's language: titles and point names come from it. */
   catalog: Catalog
+  formats: TextFormats
   now: Date
 }): ChainSeries[] {
   const { catalog } = input
@@ -143,11 +136,11 @@ export function progressSeries(input: {
     for (const [chain, set] of best) {
       const exercise = exerciseFor(set.exerciseSlug)
       byChain.get(chain)?.points.push({
-        date: formatWorkoutDate(session.endedAt, input.now),
+        date: input.formats.workoutDate(session.endedAt, input.now),
         exerciseSlug: exercise.slug,
         exercise: exercise.name,
         value: set.result,
-        best: formatAmount(set.result, exercise.measure, exercise.perSide),
+        best: formatAmount(set.result, exercise.measure, exercise.perSide, input.formats),
       })
     }
   }

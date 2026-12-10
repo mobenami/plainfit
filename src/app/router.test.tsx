@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { db } from '../data/db'
 import { routes } from './router'
@@ -281,5 +281,75 @@ describe('placement retest routes (retest spec)', () => {
       "Couldn't load your data on this device. Reload to try again.",
     )
     expect(screen.queryByText(/InvalidStateError/)).not.toBeInTheDocument()
+  })
+})
+
+describe('the language button only on home and the intro (Hebrew language support spec AC5)', () => {
+  const P = { pushUpsMax: 3, squats60s: 15, plankSec: 25 }
+  const noButton = () => {
+    expect(screen.queryByRole('button', { name: 'עברית' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
+  }
+
+  it('is on / and /onboarding', async () => {
+    renderRoute('/onboarding')
+    expect(await screen.findByRole('button', { name: 'עברית' })).toBeInTheDocument()
+    await seedProgram(P)
+    renderRoute('/')
+    expect(await screen.findAllByRole('button', { name: 'עברית' })).not.toHaveLength(0)
+  })
+
+  it.each(['/onboarding/exercises', '/onboarding/push-ups'])('is not on %s', async (start) => {
+    renderRoute(start)
+    await screen.findByRole('heading', { level: 1 })
+    noButton()
+  })
+
+  it.each(['/onboarding/result', '/history', '/exercises', '/account', '/retest'])(
+    'is not on %s with a program',
+    async (start) => {
+      await seedProgram(P)
+      renderRoute(start)
+      await screen.findByRole('heading', { level: 1 })
+      noButton()
+    },
+  )
+
+  it('is not on the set, rest, summary or history detail screens', async () => {
+    useTimerClock()
+    await seedProgram(P)
+    const id = await startSession(new Date())
+    const { user, router } = renderRoute('/workout')
+    await screen.findByTestId('set-target')
+    noButton()
+    await user.click(screen.getByRole('button', { name: 'Log set' }))
+    await screen.findByRole('heading', { level: 1, name: 'Rest' })
+    noButton()
+    await user.click(screen.getByRole('button', { name: 'Skip rest' }))
+    await screen.findByTestId('set-target')
+    await user.click(screen.getByRole('button', { name: 'End workout' }))
+    const dialog = await screen.findByRole('dialog', { name: 'End workout?' })
+    await user.click(within(dialog).getByRole('button', { name: 'End workout' }))
+    await screen.findByRole('heading', { level: 1, name: 'Workout done' })
+    noButton()
+    await act(() => router.navigate(`/history/${id}`))
+    await screen.findByRole('link', { name: 'Back' })
+    noButton()
+  })
+
+  it('is not on the retest steps or the retest result', async () => {
+    await seedProgram(P)
+    useTimerClock()
+    vi.setSystemTime(new Date('2026-12-05T09:00:00.000Z'))
+    const { user } = renderRoute('/retest')
+    await user.click(await screen.findByRole('button', { name: 'Start retest' }))
+    await screen.findByRole('heading', { name: 'Push-ups' })
+    noButton()
+    await completePushUps(user, 14)
+    await completeSquats(user, 18)
+    await timePlank(user, 30)
+    await user.click(screen.getByRole('button', { name: 'See my results' }))
+    await screen.findByRole('heading', { level: 1, name: 'Retest results' })
+    noButton()
   })
 })

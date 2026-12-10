@@ -4,7 +4,8 @@ import { Button } from './Button'
 import styles from './ConfirmDialog.module.css'
 
 interface ConfirmDialogProps {
-  title: string
+  /** Text, or text with an embedded <bdi> (an email in a Hebrew title). */
+  title: ReactNode
   children: ReactNode
   confirmLabel: string
   /** The safe choice. Focus starts here. */

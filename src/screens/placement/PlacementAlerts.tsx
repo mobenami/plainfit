@@ -1,3 +1,4 @@
+import { useT } from '../../hooks/useLanguage'
 import styles from '../Onboarding.module.css'
 
 interface PlacementAlertsProps {
@@ -8,6 +9,7 @@ interface PlacementAlertsProps {
 
 /** The save error, and the retest's "workout in progress" refusal (retest spec AC6). */
 export function PlacementAlerts({ failed, blocked, saveErrorMessage }: PlacementAlertsProps) {
+  const t = useT()
   return (
     <>
       {failed && (
@@ -17,7 +19,7 @@ export function PlacementAlerts({ failed, blocked, saveErrorMessage }: Placement
       )}
       {blocked && (
         <p role="alert" className={styles.alert}>
-          Finish or end your workout first. Then you can retake the test.
+          {t.placement.blocked}
         </p>
       )}
     </>

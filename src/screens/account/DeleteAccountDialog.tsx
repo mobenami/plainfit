@@ -1,4 +1,5 @@
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { useT } from '../../hooks/useLanguage'
 
 interface DeleteAccountDialogProps {
   busy: boolean
@@ -10,18 +11,19 @@ interface DeleteAccountDialogProps {
 
 /** AC24. Focus starts on "Cancel". */
 export function DeleteAccountDialog({ busy, error, onConfirm, onCancel }: DeleteAccountDialogProps) {
+  const t = useT()
   return (
     <ConfirmDialog
-      title="Delete account?"
-      confirmLabel="Delete account"
-      cancelLabel="Cancel"
+      title={t.account.deleteTitle}
+      confirmLabel={t.account.deleteAccount}
+      cancelLabel={t.common.cancel}
       confirmVariant="danger"
       busy={busy}
       error={error}
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p>This permanently deletes your account and all your workouts, on every device. This can&apos;t be undone.</p>
+      <p>{t.account.deleteBody}</p>
     </ConfirmDialog>
   )
 }

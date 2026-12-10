@@ -199,7 +199,7 @@ export function createSyncEngine(deps: {
       throw new DownloadFailedError({ cause: error })
     }
     const accountHasProgram = pulled.records.some((r) => r.table === 'userPrograms' && r.row !== null)
-    await applyRemote(
+    const applied = await applyRemote(
       {
         expectUserId: sameUser ? userId : null,
         userId,
@@ -211,6 +211,9 @@ export function createSyncEngine(deps: {
     )
     await resolveActiveSessions()
     setSyncStatus({ state: 'idle' })
+    // The account's data reaches the open screen now, not at the next tap:
+    // its language among it (Hebrew language support spec AC23).
+    if (applied.changed) emitSyncEvent('changed')
     // Upload the rest (this device's workouts and tests). A failure here leaves
     // the user signed in, with the status showing it (AC21).
     await sync()

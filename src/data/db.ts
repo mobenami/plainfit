@@ -1,6 +1,7 @@
 import { Dexie, type EntityTable, type Table } from 'dexie'
 import type { ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
+import type { Language } from '../i18n/language'
 import { OUTBOX, syncTracking, type OutboxEntry, type SyncedTable } from './syncTracking'
 
 // Local rows have no user id: a guest has no user. Sync (src/sync) adds the
@@ -91,10 +92,21 @@ export interface SetRow {
   createdAt: string
 }
 
-export interface SettingRow {
-  key: 'sound'
-  value: boolean
+/**
+ * Device settings, never synced and kept by sign-out: the end-of-timer sound,
+ * and the language on screen (Hebrew language support plan: the synced choice
+ * is `userLanguage`; this one survives sign-out and holds a change that
+ * arrives mid-workout).
+ */
+export type SettingRow = { key: 'sound'; value: boolean } | { key: 'language'; value: Language }
+
+/** The user's language choice, one synced row keyed LANGUAGE_ROW_KEY (no row = never chosen). */
+export interface UserLanguageRow {
+  key: typeof LANGUAGE_ROW_KEY
+  language: Language
 }
+
+export const LANGUAGE_ROW_KEY = 'language'
 
 /** Where sync stands on this device (auth plan). One row, key 'state'. */
 export interface SyncStateRow {
@@ -128,6 +140,7 @@ export class PlainFitDb extends Dexie {
   userPrograms!: EntityTable<UserProgramRow, 'id'>
   userChainLevels!: EntityTable<UserChainLevelRow, 'chain'>
   userExerciseTypes!: EntityTable<UserExerciseTypesRow, 'key'>
+  userLanguage!: EntityTable<UserLanguageRow, 'key'>
   workoutSessions!: EntityTable<WorkoutSessionRow, 'id'>
   sets!: EntityTable<SetRow, 'id'>
   settings!: EntityTable<SettingRow, 'key'>
@@ -186,6 +199,14 @@ export class PlainFitDb extends Dexie {
       .stores({ userExerciseTypes: 'key' })
       .upgrade(() => {
         // Nothing to migrate: version 4 only adds an empty table.
+      })
+    // Hebrew language support: the language choice, one synced row. Nothing to
+    // migrate: no row means "never chosen" (spec AC4), so nothing is queued.
+    // Roll back with a later version that sets the store to null.
+    this.version(5)
+      .stores({ userLanguage: 'key' })
+      .upgrade(() => {
+        // Nothing to migrate: version 5 only adds an empty table.
       })
   }
 }

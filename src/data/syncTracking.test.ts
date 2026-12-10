@@ -147,7 +147,7 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
   // Exercise types plan: version 4 adds the selection store. A version-2
   // database goes straight to 4 (milestone 5 never shipped), so the version 3
   // upgrade must not touch the new store.
-  it('a version 2 database upgrades straight to 4 with its data, and no selection', async () => {
+  it('a version 2 database upgrades straight to the latest version with its data, and no selection', async () => {
     const name = freshName()
     const v2 = track(new Dexie(name))
     v2.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
@@ -157,14 +157,14 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     v2.close()
 
     const d = track(new PlainFitDb(name))
-    expect(d.verno).toBe(4)
+    expect(d.verno).toBe(5)
     expect(await d.userPrograms.get('u1')).toMatchObject({ nextDayCode: 'B' })
     expect(await d.userChainLevels.get('push')).toMatchObject({ level: 3 })
     expect(await d.userExerciseTypes.count()).toBe(0)
     expect((await outbox(d)).some((e) => e.table === 'userExerciseTypes')).toBe(false)
   })
 
-  it('a version 3 database upgrades to 4 with its data and outbox intact', async () => {
+  it('a version 3 database upgrades to the latest version with its data and outbox intact', async () => {
     const name = freshName()
     const v3 = track(new Dexie(name))
     v3.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
@@ -176,7 +176,7 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     v3.close()
 
     const d = track(new PlainFitDb(name))
-    expect(d.verno).toBe(4)
+    expect(d.verno).toBe(5)
     expect(await d.userChainLevels.get('squat')).toMatchObject({ level: 2 })
     expect(await outbox(d)).toEqual([pending])
     expect(await d.userExerciseTypes.count()).toBe(0)
@@ -186,5 +186,35 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     const d = track(new PlainFitDb(freshName()))
     await d.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
     expect(keysIn(await outbox(d), 'userExerciseTypes')).toEqual(['selection'])
+  })
+
+  // Hebrew language support plan: version 5 adds the language choice store.
+  it('a version 4 database upgrades to 5 with its data and outbox, and no language choice (spec AC4)', async () => {
+    const name = freshName()
+    const v4 = track(new Dexie(name))
+    v4.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
+    v4.version(2).stores({ workoutSessions: 'id, status, endedAt', sets: 'id, sessionId, createdAt', settings: 'key' })
+    v4.version(3).stores({ syncOutbox: '[table+key], modifiedAt', syncState: 'key' })
+    v4.version(4).stores({ userExerciseTypes: 'key' })
+    await v4.table('userExerciseTypes').put({ key: 'selection', types: ['pull'] })
+    await v4.table('settings').put({ key: 'sound', value: false })
+    const pending: OutboxEntry = { table: 'userExerciseTypes', key: 'selection', modifiedAt: 't', rev: 'r1' }
+    await v4.table('syncOutbox').add(pending)
+    v4.close()
+
+    const d = track(new PlainFitDb(name))
+    expect(d.verno).toBe(5)
+    expect(await d.userExerciseTypes.get('selection')).toMatchObject({ types: ['pull'] })
+    expect(await d.settings.get('sound')).toEqual({ key: 'sound', value: false })
+    expect(await outbox(d)).toEqual([pending])
+    expect(await d.userLanguage.count()).toBe(0)
+  })
+
+  it('queues a write to the language choice, not to the device setting (Hebrew language support spec AC22)', async () => {
+    const d = track(new PlainFitDb(freshName()))
+    await d.userLanguage.put({ key: 'language', language: 'he' })
+    await d.settings.put({ key: 'language', value: 'he' })
+    expect(keysIn(await outbox(d), 'userLanguage')).toEqual(['language'])
+    expect((await outbox(d)).map((e) => e.table)).toEqual(['userLanguage'])
   })
 })

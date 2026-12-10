@@ -3,7 +3,7 @@
 -- delete_my_account removes exactly the caller's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(86);
+select plan(100);
 
 -- Two users and a row of each kind for user B.
 insert into auth.users (id, email, aud, role) values
@@ -24,12 +24,14 @@ values ('b0000000-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-0000000
         'b0000000-0000-0000-0000-000000000002', 1, 'knee-push-up', 1, 8, 8, now(), now());
 insert into user_exercise_types (user_id, types, modified_at)
 values ('bbbbbbbb-0000-0000-0000-000000000002', '{push,pull}', now());
+insert into user_languages (user_id, language, modified_at)
+values ('bbbbbbbb-0000-0000-0000-000000000002', 'en', now());
 
 select ok(
   (select bool_and(relrowsecurity) from pg_class
    where relnamespace = 'public'::regnamespace
      and relname in ('placement_results','user_programs','user_chain_levels','workout_sessions','sets',
-                     'user_exercise_types')),
+                     'user_exercise_types','user_languages')),
   'RLS enabled on all user tables');
 
 -- Act as user A.
@@ -175,6 +177,32 @@ select throws_ok($$ update user_exercise_types set types = '{}', modified_at = n
 select is_empty($$ update user_exercise_types set types = '{squat}', modified_at = now() - interval '1 h' returning user_id $$,
   'a stale user_exercise_types change is skipped');
 
+-- The language choice (Hebrew language support spec AC22, AC25): one row per
+-- user, own rows only, 'en' or 'he' only, the later change wins.
+select lives_ok($$ insert into user_languages (language, modified_at) values ('he', now()) $$,
+  'A inserts own user_languages');
+select is((select count(*)::int from user_languages), 1, 'A reads only own user_languages');
+select isnt_empty($$ update user_languages set language = 'en', modified_at = now() + interval '1 s' returning user_id $$,
+  'A updates own user_languages');
+select is_empty($$ select user_id from user_languages where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' $$,
+  'A cannot read B user_languages');
+select is_empty($$ update user_languages set language = 'he', modified_at = now() + interval '1 h'
+                   where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$,
+  'A cannot update B user_languages');
+select throws_ok($$ delete from user_languages where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' returning user_id $$,
+  '42501', null, 'A cannot delete B user_languages');
+select throws_ok($$ insert into user_languages (user_id, language, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'he', now() + interval '2 h') $$,
+  '42501', null, 'A cannot write user_languages as B');
+select throws_ok($$ update user_languages set language = 'fr', modified_at = now() + interval '3 s' $$,
+  '23514', null, 'an unknown language is rejected');
+select throws_ok($$ update user_languages set language = null, modified_at = now() + interval '3 s' $$,
+  '23514', null, 'a missing language on a live row is rejected');
+select is_empty($$ update user_languages set language = 'he', modified_at = now() - interval '1 h' returning user_id $$,
+  'a stale user_languages change is skipped');
+select lives_ok($$ update user_languages set language = null, deleted = true, modified_at = now() + interval '4 s' $$,
+  'a tombstone without a language is accepted');
+
 -- A placement test may cover only some tests (exercise types spec AC3, AC17).
 select lives_ok($$ insert into placement_results (id, push_ups_max, taken_at, modified_at, added_type)
                    values ('a0000000-0000-0000-0000-000000000009', 12, now(), now(), true) $$,
@@ -202,6 +230,11 @@ select throws_ok($$ insert into user_exercise_types (user_id, types, modified_at
                     values ('bbbbbbbb-0000-0000-0000-000000000002', '{pull}', now()) $$,
   '42501', null, 'anon cannot insert user_exercise_types');
 select throws_ok($$ update user_exercise_types set types = '{pull}' $$, '42501', null, 'anon cannot update user_exercise_types');
+select throws_ok($$ select * from user_languages $$, '42501', null, 'anon cannot read user_languages');
+select throws_ok($$ insert into user_languages (user_id, language, modified_at)
+                    values ('bbbbbbbb-0000-0000-0000-000000000002', 'he', now()) $$,
+  '42501', null, 'anon cannot insert user_languages');
+select throws_ok($$ update user_languages set language = 'he' $$, '42501', null, 'anon cannot update user_languages');
 select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
                     values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
   '42501', null, 'anon cannot insert placement_results');
@@ -235,13 +268,15 @@ select is(
   (select count(*)::int from placement_results where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
   + (select count(*)::int from user_chain_levels where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
   + (select count(*)::int from workout_sessions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
-  + (select count(*)::int from user_exercise_types where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  + (select count(*)::int from user_exercise_types where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
+  + (select count(*)::int from user_languages where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
   0, 'all of A''s rows are gone');
 select is(
   (select count(*)::int from placement_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
   + (select count(*)::int from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
-  + (select count(*)::int from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
-  3, 'B''s rows are untouched');
+  + (select count(*)::int from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
+  + (select count(*)::int from user_languages where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
+  4, 'B''s rows are untouched');
 
 select * from finish();
 rollback;

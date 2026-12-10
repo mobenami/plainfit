@@ -1,3 +1,4 @@
+import { useT } from '../hooks/useLanguage'
 import styles from './Timer.module.css'
 
 interface TimerProps {
@@ -6,11 +7,12 @@ interface TimerProps {
   seconds: number
 }
 
-/** The large countdown or stopwatch readout: "<n> s". */
+/** The large countdown or stopwatch readout: "<n> s" ("<n> שנ׳" in Hebrew). */
 export function Timer({ label, seconds }: TimerProps) {
+  const t = useT()
   return (
     <div role="timer" aria-label={label} className={styles.timer}>
-      {seconds} s
+      {t.common.seconds(seconds)}
     </div>
   )
 }

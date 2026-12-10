@@ -1,5 +1,7 @@
-/* Stroke widths stay constant at any size (thumbnail or demo). */
+/* Stroke widths stay constant at any size (thumbnail or demo). Never mirrored
+   in Hebrew (Hebrew language support spec AC19). */
 .figure {
+  direction: ltr;
   display: block;
   height: 100%;
   aspect-ratio: 3 / 2;

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Stepper } from './Stepper'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 function Harness({ initial = 0 }: { initial?: number }) {
   const [value, setValue] = useState(initial)
@@ -152,5 +153,15 @@ describe('Stepper (spec AC10)', () => {
     input().focus()
     expect(fireEvent.mouseUp(input())).toBe(false)
     expect(fireEvent.mouseUp(input())).toBe(true)
+  })
+})
+
+describe('Stepper in Hebrew (Hebrew language support spec AC9)', () => {
+  it('names its buttons in Hebrew', () => {
+    setDisplayedLanguage('he')
+    render(<Stepper label="חזרות שביצעת" value={3} onChange={() => {}} />)
+    expect(screen.getByRole('button', { name: 'הפחת' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'הוסף' })).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'חזרות שביצעת' })).toHaveValue(3)
   })
 })

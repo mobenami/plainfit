@@ -5,11 +5,12 @@ import { getHistory } from '../data/historyRepository'
 import { getAuthState } from '../sync/auth'
 import { dismissRetestPrompt, getRetestDue } from '../data/retestRepository'
 import { getHomeStatus, startSession } from '../data/workoutRepository'
-import { formatWorkoutDate, newVariantSlugs, streak, type Streak } from '../domain/history'
+import { newVariantSlugs, streak, type Streak } from '../domain/history'
 import { testsFor } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
-import { dayExercises, dayLabel, workoutLabel, type DayPlan } from '../domain/program'
+import { dayExercises, dayLabel, type DayPlan } from '../domain/program'
 import { formatSummaryLines, type FormattedLine } from '../domain/workout'
+import { displayText } from '../i18n/display'
 import { parsePlacementForm } from './parsePlacementForm'
 
 export interface HomeData {
@@ -40,7 +41,11 @@ export function workoutTitle(
 ): string {
   // Safe: callers pass ended sessions only, and every ended session has endedAt.
   const endedAt = new Date(session.endedAt as string)
-  return `${dayLabel(session.programSlug, session.dayCode, catalog)} · ${formatWorkoutDate(endedAt, now)}`
+  const { catalog: shown, formats, t } = displayText()
+  return t.history.workoutTitle(
+    dayLabel(session.programSlug, session.dayCode, shown, formats),
+    formats.workoutDate(endedAt, now),
+  )
 }
 
 export async function homeLoader(): Promise<HomeData | Response> {
@@ -64,8 +69,10 @@ export async function homeLoader(): Promise<HomeData | Response> {
   }
 
   const counted = history.ended.filter((e) => e.sets.length > 0)
+  // Names and labels in the language on screen (Hebrew language support spec AC10).
+  const { catalog: shown, formats } = displayText()
   const exercises =
-    dayExercises(saved.program.slug, saved.chainLevels, catalog, saved.exerciseTypes).find(
+    dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes).find(
       (d) => d.dayCode === saved.nextDayCode,
     )?.exercises ?? []
   const startingLevels = history.firstPlacement
@@ -80,8 +87,8 @@ export async function homeLoader(): Promise<HomeData | Response> {
   const last = history.ended[0]
 
   return {
-    programName: saved.program.name,
-    nextWorkout: workoutLabel(day.dayCode, day.name),
+    programName: shown.programs.find((p) => p.slug === saved.program.slug)?.name ?? saved.program.name,
+    nextWorkout: dayLabel(saved.program.slug, day.dayCode, shown, formats),
     inProgress: status.inProgress,
     note,
     streak: streak({
@@ -96,7 +103,7 @@ export async function homeLoader(): Promise<HomeData | Response> {
       ? {
           id: last.session.id,
           title: workoutTitle(last.session, now),
-          lines: formatSummaryLines(last.session.plan, last.sets, catalog),
+          lines: formatSummaryLines(last.session.plan, last.sets, shown, formats),
         }
       : null,
     retestDue,
@@ -154,7 +161,8 @@ export interface ResultData {
 export async function resultLoader(): Promise<ResultData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
-  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, catalog, saved.exerciseTypes) }
+  const { catalog: shown, formats } = displayText()
+  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes) }
 }
 
 export interface PlacementActionData {

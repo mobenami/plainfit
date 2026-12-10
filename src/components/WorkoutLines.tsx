@@ -1,4 +1,5 @@
 import type { FormattedLine } from '../domain/workout'
+import { useT } from '../hooks/useLanguage'
 import { ExerciseThumbnail } from './ExerciseThumbnail'
 import styles from './WorkoutLines.module.css'
 
@@ -10,7 +11,8 @@ interface WorkoutLinesProps {
 
 /** A workout's results, one line per exercise ("Bodyweight Squat: 9, 8 reps"). */
 export function WorkoutLines({ lines, thumbnails = false }: WorkoutLinesProps) {
-  if (lines.length === 0) return <p className={styles.muted}>No sets logged.</p>
+  const t = useT()
+  if (lines.length === 0) return <p className={styles.muted}>{t.common.noSetsLogged}</p>
   return (
     <ul className={styles.list}>
       {lines.map((line, index) => (

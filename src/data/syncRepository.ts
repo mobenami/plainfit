@@ -3,6 +3,7 @@
 // for upload again. Only src/sync calls these.
 
 import {
+  LANGUAGE_ROW_KEY,
   SELECTION_ROW_KEY,
   untrackedDb,
   type OutboxEntry,
@@ -14,6 +15,7 @@ import {
   type SyncStateRow,
   type UserChainLevelRow,
   type UserExerciseTypesRow,
+  type UserLanguageRow,
   type UserProgramRow,
   type WorkoutSessionRow,
 } from './db'
@@ -28,12 +30,13 @@ export interface SyncRowByTable {
   workoutSessions: WorkoutSessionRow
   sets: SetRow
   userExerciseTypes: Pick<UserExerciseTypesRow, 'types'>
+  userLanguage: Pick<UserLanguageRow, 'language'>
 }
 
 /**
  * One record to push or one pulled. `row` null is a delete (tombstone). The
- * program's key is always PROGRAM_KEY and the selection's SELECTION_KEY:
- * there is one of each per user.
+ * program's key is always PROGRAM_KEY, the selection's SELECTION_KEY and the
+ * language's LANGUAGE_KEY: there is one of each per user.
  */
 export type SyncRecord = {
   [T in SyncedTable]: { table: T; key: string; modifiedAt: string; row: SyncRowByTable[T] | null }
@@ -41,6 +44,7 @@ export type SyncRecord = {
 
 export const PROGRAM_KEY = 'program'
 export const SELECTION_KEY = SELECTION_ROW_KEY
+export const LANGUAGE_KEY = LANGUAGE_ROW_KEY
 
 function withoutId(program: UserProgramRow): SyncRowByTable['userPrograms'] {
   const row: SyncRowByTable['userPrograms'] = {
@@ -61,6 +65,9 @@ const syncTables = (d: PlainFitDb) => [
   d.workoutSessions,
   d.sets,
   d.userExerciseTypes,
+  // Every synced table must be here: clearAccountData and applyRemote open
+  // their transactions over this list (Hebrew language support plan).
+  d.userLanguage,
 ]
 
 export async function getSyncState(database: PlainFitDb = untrackedDb): Promise<SyncStateRow> {
@@ -75,7 +82,8 @@ export async function countPendingChanges(database: PlainFitDb = untrackedDb): P
  * The outbox with each record's current local value, read in one snapshot.
  * The program's entries collapse into one record of the single local row; a
  * removed program is never sent (only an untracked sign-out removes it). The
- * selection works the same way (exercise types plan, decision 1).
+ * selection and the language work the same way (exercise types plan,
+ * decision 1; Hebrew language support plan).
  */
 export async function getPendingChanges(
   database: PlainFitDb = untrackedDb,
@@ -85,6 +93,7 @@ export async function getPendingChanges(
     const records: SyncRecord[] = []
     let programAt: string | null = null
     let selectionAt: string | null = null
+    let languageAt: string | null = null
     for (const entry of entries) {
       const { key, modifiedAt } = entry
       switch (entry.table) {
@@ -93,6 +102,9 @@ export async function getPendingChanges(
           break
         case 'userExerciseTypes':
           if (selectionAt === null || localWins(modifiedAt, selectionAt)) selectionAt = modifiedAt
+          break
+        case 'userLanguage':
+          if (languageAt === null || localWins(modifiedAt, languageAt)) languageAt = modifiedAt
           break
         case 'placementResults':
           records.push({ table: entry.table, key, modifiedAt, row: (await database.placementResults.get(key)) ?? null })
@@ -119,6 +131,15 @@ export async function getPendingChanges(
         key: SELECTION_KEY,
         modifiedAt: selectionAt,
         row: { types: selection.types },
+      })
+    }
+    const language = await database.userLanguage.get(LANGUAGE_ROW_KEY)
+    if (languageAt !== null && language) {
+      records.push({
+        table: 'userLanguage',
+        key: LANGUAGE_KEY,
+        modifiedAt: languageAt,
+        row: { language: language.language },
       })
     }
     return { entries, records }
@@ -186,6 +207,20 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
     await database.userExerciseTypes.put(next)
     return true
   }
+  if (record.table === 'userLanguage') {
+    // One row, like the selection: a pending local change that is later wins
+    // (spec AC22, AC23), and a tombstone is ignored (the choice is never deleted).
+    // Only the synced choice changes here; adoptAccountLanguage shows it.
+    const pending = (await database.syncOutbox.toArray()).filter((e) => e.table === 'userLanguage')
+    if (pending.some((e) => localWins(e.modifiedAt, record.modifiedAt))) return false
+    await dropOutbox(database, ['userLanguage'])
+    if (!record.row) return false
+    const existing = await database.userLanguage.get(LANGUAGE_ROW_KEY)
+    const next: UserLanguageRow = { key: LANGUAGE_ROW_KEY, language: record.row.language }
+    if (sameRow(existing ?? null, next)) return false
+    await database.userLanguage.put(next)
+    return true
+  }
   const pending = await database.syncOutbox.get([record.table, record.key])
   if (pending && localWins(pending.modifiedAt, record.modifiedAt)) return false
   if (pending) await database.syncOutbox.delete([record.table, record.key])
@@ -218,7 +253,8 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
  * sign-out that cleared the device in the meantime makes this write nothing
  * (AC22, AC25). `dropLocalProgram` first removes the local program and chain
  * levels, the selection and their pending changes: the account's program
- * wins (AC15), and its selection with it.
+ * wins (AC15), and its selection with it. The language is not dropped: the
+ * later choice wins (Hebrew language support spec AC23).
  */
 export async function applyRemote(
   input: {
@@ -260,8 +296,8 @@ export async function applyRemote(
 
 /**
  * Removes the account's data from this device (AC22, AC24, AC25): every synced
- * table, the outbox and the sync state. The sound setting belongs to the
- * device and stays.
+ * table, the outbox and the sync state. The settings (sound, and the language
+ * on screen) belong to the device and stay (Hebrew language support spec AC25).
  */
 export async function clearAccountData(database: PlainFitDb = untrackedDb): Promise<void> {
   await database.transaction(

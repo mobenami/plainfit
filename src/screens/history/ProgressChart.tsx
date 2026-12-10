@@ -1,4 +1,5 @@
 import type { ChainSeries } from '../../domain/history'
+import { useT } from '../../hooks/useLanguage'
 import styles from './ProgressChart.module.css'
 
 /** Where a point sits in the plot, in percent: x from the left, y from the top. */
@@ -26,13 +27,14 @@ function alignClass(i: number, count: number): string | undefined {
  */
 export function ProgressChart({ series }: { series: ChainSeries }) {
   const { title, points } = series
+  const t = useT()
   const at = positions(points.map((p) => p.value))
   const count = points.length
 
   return (
-    <figure className={styles.figure} aria-label={`${title} progress`}>
+    <figure className={styles.figure} aria-label={t.history.chartFigure(title)}>
       <h3 className={styles.title}>{title}</h3>
-      <div className={styles.chart} role="img" aria-label={`${title}: best set per workout`}>
+      <div className={styles.chart} role="img" aria-label={t.history.chartImage(title)}>
         <div className={styles.plot} aria-hidden="true">
           <svg className={styles.line} viewBox="0 0 100 100" preserveAspectRatio="none">
             <polyline points={at.map(({ x, y }) => `${x},${y}`).join(' ')} />
@@ -64,9 +66,9 @@ export function ProgressChart({ series }: { series: ChainSeries }) {
       <table className="visually-hidden">
         <thead>
           <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Exercise</th>
-            <th scope="col">Best set</th>
+            <th scope="col">{t.history.date}</th>
+            <th scope="col">{t.history.exercise}</th>
+            <th scope="col">{t.history.bestSet}</th>
           </tr>
         </thead>
         <tbody>

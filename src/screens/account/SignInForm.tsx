@@ -1,6 +1,7 @@
 import { Form } from 'react-router'
 import { ACCOUNT_INTENTS } from '../../app/accountRoute'
 import { Button } from '../../components/Button'
+import { useT } from '../../hooks/useLanguage'
 import styles from './Account.module.css'
 
 interface SignInFormProps {
@@ -11,11 +12,12 @@ interface SignInFormProps {
 
 /** AC3, AC5: the email part of the guest view. "Continue with Google" is the screen's primary action. */
 export function SignInForm({ email, busy }: SignInFormProps) {
+  const t = useT()
   return (
     <Form method="post" className={styles.form} noValidate>
       <input type="hidden" name="intent" value={ACCOUNT_INTENTS.sendEmail} />
       <label className={styles.field}>
-        <span className={styles.label}>Email</span>
+        <span className={styles.label}>{t.account.email}</span>
         <input
           className={styles.input}
           type="email"
@@ -26,7 +28,7 @@ export function SignInForm({ email, busy }: SignInFormProps) {
         />
       </label>
       <Button type="submit" variant="secondary" busy={busy}>
-        Email me a sign-in link
+        {t.account.sendLink}
       </Button>
     </Form>
   )

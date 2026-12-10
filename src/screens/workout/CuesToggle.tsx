@@ -1,10 +1,12 @@
 import { useId, useState } from 'react'
+import { useT } from '../../hooks/useLanguage'
 import styles from './Workout.module.css'
 
 /** "Show cues": the exercise's cue, collapsed by default (spec AC6). */
 export function CuesToggle({ cue }: { cue: string }) {
   const [open, setOpen] = useState(false)
   const id = useId()
+  const t = useT()
   return (
     <>
       <button
@@ -14,7 +16,7 @@ export function CuesToggle({ cue }: { cue: string }) {
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        Show cues
+        {t.workout.showCues}
       </button>
       <p id={id} className={styles.cue} hidden={!open}>
         {cue}

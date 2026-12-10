@@ -3,6 +3,7 @@ import { Button } from '../../components/Button'
 import { RatingGroup } from '../../components/RatingGroup'
 import { Screen } from '../../components/Screen'
 import type { Rating } from '../../domain/workout'
+import { useT } from '../../hooks/useLanguage'
 import styles from './Workout.module.css'
 
 interface RatingStepProps {
@@ -17,12 +18,13 @@ interface RatingStepProps {
 /** "How did <exercise> feel?" after an exercise's last set (spec AC13). */
 export function RatingStep({ exerciseName, last, busy, saveFailed, onSubmit }: RatingStepProps) {
   const [rating, setRating] = useState<Rating>('good')
-  const question = `How did ${exerciseName} feel?`
+  const t = useT()
+  const question = t.workout.howDidItFeel(exerciseName)
   return (
     <Screen
       actions={
         <Button busy={busy} onClick={() => onSubmit(rating)}>
-          {last ? 'Finish workout' : 'Next exercise'}
+          {last ? t.workout.finishWorkout : t.workout.nextExercise}
         </Button>
       }
     >
@@ -30,7 +32,7 @@ export function RatingStep({ exerciseName, last, busy, saveFailed, onSubmit }: R
       <RatingGroup label={question} value={rating} onChange={setRating} />
       {saveFailed && (
         <p role="alert" className={styles.alert}>
-          Couldn&apos;t save your workout on this device. Try again.
+          {t.workout.saveFailed}
         </p>
       )}
     </Screen>

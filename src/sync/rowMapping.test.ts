@@ -58,6 +58,12 @@ const cases: { name: string; record: SyncRecord; written: Record<string, unknown
     returned: {},
   },
   {
+    name: 'language choice (Hebrew language support plan)',
+    record: { table: 'userLanguage', key: 'language', modifiedAt: T, row: { language: 'he' } },
+    written: { user_id: USER, modified_at: T, deleted: false, language: 'he' },
+    returned: {},
+  },
+  {
     name: 'program',
     record: { table: 'userPrograms', key: 'program', modifiedAt: T, row: { programSlug: 'beginner_3x', startedAt: T, nextDayCode: 'B', retestDismissedAt: T } },
     written: { user_id: USER, modified_at: T, deleted: false, program_slug: 'beginner_3x', started_at: T, next_day_code: 'B', retest_dismissed_at: T },
@@ -131,6 +137,16 @@ describe('toServer and fromServer', () => {
     ['not a list', 'pull'],
   ])('rejects a selection with %s', (_name, types) => {
     expect(() => fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types })).toThrow()
+  })
+
+  it('never writes a language tombstone, and reads a pulled one as a delete keyed by the language key', () => {
+    expect(() => toServer({ table: 'userLanguage', key: 'language', modifiedAt: T, row: null }, USER)).toThrow()
+    const back = fromServer('userLanguage', { user_id: USER, modified_at: T, deleted: true, server_updated_at: T, language: null })
+    expect(back.record).toEqual({ table: 'userLanguage', key: 'language', modifiedAt: T, row: null })
+  })
+
+  it.each([['fr'], [null], [1]])('rejects a language of %s', (language) => {
+    expect(() => fromServer('userLanguage', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, language })).toThrow()
   })
 
   it('never writes a program tombstone', () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubReducedMotion } from '../test/matchMedia'
 import { ExerciseDemo } from './ExerciseDemo'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 const original = window.matchMedia
 
@@ -58,5 +59,14 @@ describe('ExerciseDemo (exercise illustrations AC11, AC13–AC15)', () => {
     expect(screen.getByRole('img', { name: 'How to do Bodyweight Squat' })).toBeInTheDocument()
     expect(container.querySelector('animate')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
+describe('ExerciseDemo in Hebrew (Hebrew language support spec AC9, AC10)', () => {
+  it('names the image and the toggle in Hebrew, with the Hebrew exercise name', () => {
+    setDisplayedLanguage('he')
+    render(<ExerciseDemo slug="push_up" />)
+    expect(screen.getByRole('img', { name: 'איך עושים שכיבת סמיכה' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'השהה הדגמה' })).toBeInTheDocument()
   })
 })

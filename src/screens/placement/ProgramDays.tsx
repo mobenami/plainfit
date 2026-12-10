@@ -1,5 +1,6 @@
 import { ExerciseThumbnail } from '../../components/ExerciseThumbnail'
 import type { DayPlan } from '../../domain/program'
+import { useFormats, useT } from '../../hooks/useLanguage'
 import styles from './ProgramDays.module.css'
 
 /**
@@ -10,10 +11,12 @@ export function ProgramDays({ days, headingLevel = 3 }: { days: DayPlan[]; headi
   // h3 under the onboarding result's program h2; h2 on the retest result, so the
   // days don't read as part of "What changed".
   const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const t = useT()
+  const formats = useFormats()
   return (
     <>
       <p className={styles.rotation}>
-        You alternate the two workouts: A, B, A one week, then B, A, B the next.
+        {t.result.rotation(formats.dayCode('A'), formats.dayCode('B'))}
       </p>
       {days.map((day) => (
         <section key={day.dayCode} className={styles.card} aria-labelledby={`day-${day.dayCode}`}>

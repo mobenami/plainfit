@@ -3,6 +3,7 @@ import type { RetestData } from '../app/retestRoute'
 import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { useT } from '../hooks/useLanguage'
 import { unlockAudio } from '../platform/feedback'
 import styles from './Onboarding.module.css'
 
@@ -10,6 +11,7 @@ import styles from './Onboarding.module.css'
 export function RetestIntroScreen() {
   const data = useRouteLoaderData<RetestData>('retest')
   const navigate = useNavigate()
+  const t = useT()
   const blocked = data?.blocked ?? false
 
   const action = blocked ? (
@@ -20,22 +22,22 @@ export function RetestIntroScreen() {
         navigate('/workout')
       }}
     >
-      Resume workout
+      {t.common.resumeWorkout}
     </Button>
   ) : (
     // The first of the selected tests (exercise types spec AC23).
-    <Button onClick={() => navigate(`/retest/${data?.tests[0] ?? 'push-ups'}`)}>Start retest</Button>
+    <Button onClick={() => navigate(`/retest/${data?.tests[0] ?? 'push-ups'}`)}>{t.retest.start}</Button>
   )
 
   return (
     <Screen actions={action}>
-      <ScreenHeader title="Placement retest" backTo="/" />
+      <ScreenHeader title={t.retest.title} backTo="/" />
       <p className={styles.text}>
         {blocked
-          ? 'Finish or end your workout first. Then you can retake the test.'
+          ? t.placement.blocked
           : (data?.tests.length ?? 3) === 3
-            ? 'The same three tests as when you started: push-ups, squats in 60 seconds and a plank hold.'
-            : `Tests for the exercise types you train: ${data?.testsText}.`}
+            ? t.retest.allTests
+            : t.retest.someTests(data?.testsText ?? '')}
       </p>
     </Screen>
   )

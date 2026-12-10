@@ -1,7 +1,12 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as retestRepository from '../data/retestRepository'
 import * as workoutRepository from '../data/workoutRepository'
+import { App } from '../app/App'
+import { routes } from '../app/router'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 import { unlockAudio } from '../platform/feedback'
 import { renderRoute, seedProgram } from '../test/renderRoute'
 
@@ -324,5 +329,61 @@ describe('HomeScreen: exercise thumbnails (exercise illustrations AC4, AC7, AC9)
     const incline = within(list).getAllByRole('listitem')[1]
     expect(incline?.textContent).toBe('Incline Push-up New')
     expect(incline?.firstElementChild).toHaveAttribute('data-exercise', 'incline_push_up')
+  })
+})
+
+describe('HomeScreen in Hebrew (Hebrew language support spec AC5, AC6, AC9-AC11)', () => {
+  it('shows the language button and every label in Hebrew', async () => {
+    setDisplayedLanguage('he')
+    await seedProgram(P2)
+    renderRoute('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'PlainFit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'התחל אימון' })).toBeInTheDocument()
+    expect(await screen.findByText('גוף מלא לבינוניים')).toBeInTheDocument()
+    expect(screen.getByText('האימון הבא: אימון א׳: דחיקה, רגליים ואגן')).toBeInTheDocument()
+    expect(screen.getByText('0 מתוך 3 השבוע')).toBeInTheDocument()
+    const items = within(screen.getByRole('list', { name: 'התרגילים באימון הבא' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(items).toContain('שכיבת סמיכה')
+    // Only the shape letters of Prone Y-T-W may stay Latin (AC9 as amended).
+    expect(items.filter((text) => /[A-Za-z]/.test((text ?? '').replace(/\b[YTWV]\b/g, '')))).toEqual([])
+    expect(screen.getByText('אין עדיין אימונים. התחל את הראשון.')).toBeInTheDocument()
+    for (const name of ['היסטוריה', 'תרגילים', 'חשבון']) {
+      expect(screen.getByRole('link', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('one tap switches the whole screen, loader text included, and keeps the user on home (AC6)', async () => {
+    await seedProgram(P2)
+    const router = createMemoryRouter(routes, { initialEntries: ['/'] })
+    const user = userEvent.setup()
+    render(<App router={router} />)
+    expect(await screen.findByText('Intermediate Full Body')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'עברית' }))
+    expect(await screen.findByText('גוף מלא לבינוניים')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'התחל אימון' })).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+    expect(router.state.location.pathname).toBe('/')
+
+    await user.click(screen.getByRole('button', { name: 'English' }))
+    expect(await screen.findByText('Intermediate Full Body')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start workout' })).toBeInTheDocument()
+  })
+
+  it('shows a workout logged in English with Hebrew names and units (AC11)', async () => {
+    await seedProgram(P2)
+    const id = await startSession(new Date())
+    await logSet({ sessionId: id, position: 1, setNumber: 1, result: 9 }, new Date())
+    await endSession(id, new Date())
+    setDisplayedLanguage('he')
+    renderRoute('/')
+    expect(await screen.findByRole('heading', { name: 'האימון האחרון' })).toBeInTheDocument()
+    const lines = screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
+    const logged = lines.find((text) => text.endsWith(': 9 חזרות') || text.endsWith(': 9 חזרות לכל צד'))
+    expect(logged).toBeDefined()
+    expect(logged).not.toMatch(/[A-Za-z]/)
   })
 })

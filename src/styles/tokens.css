@@ -56,4 +56,7 @@
   --demo-height: min(8rem, 15dvh); /* shrinks on short screens so the target and actions fit */
   --figure-stroke-width: 2px; /* body lines; non-scaling, so the same at every size */
   --figure-detail-width: 1px; /* floor and props */
+
+  /* Language button */
+  --icon-size: 1.25rem; /* the globe */
 }

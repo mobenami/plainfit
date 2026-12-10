@@ -2,6 +2,7 @@ import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { endSession, logSet, rateExercise, startSession, switchToEasier } from '../data/workoutRepository'
 import { renderRoute, seedProgram } from '../test/renderRoute'
+import { setDisplayedLanguage } from '../i18n/languageStore'
 
 vi.mock('../platform/feedback', () => ({
   playTone: vi.fn(),
@@ -114,5 +115,23 @@ describe('HistoryScreen: retest link (retest spec AC2)', () => {
     renderRoute('/history')
     await screen.findByRole('heading', { level: 2, name: 'Workouts' })
     expect(screen.getByRole('link', { name: 'Retake placement test' })).toHaveAttribute('href', '/retest')
+  })
+})
+
+describe('HistoryScreen in Hebrew (Hebrew language support spec AC9, AC11, AC13)', () => {
+  it('lists workouts with Hebrew day labels and dates, and Hebrew chart labels', async () => {
+    await seedProgram(P1)
+    await playAndEnd(3, { 1: [9, 9] })
+    fakeToday('2026-12-06T12:00:00.000Z')
+    setDisplayedLanguage('he')
+    renderRoute('/history')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'היסטוריה' })).toBeInTheDocument()
+    const headings = screen.getAllByRole('heading', { level: 2 })
+    expect(headings.map((h) => h.textContent)).toEqual(['התקדמות', 'אימונים'])
+    expect(screen.getByRole('link', { name: 'אימון א׳: דחיקה, רגליים ואגן · 3 בדצמ׳' })).toBeInTheDocument()
+    expect(screen.getByRole('figure', { name: 'התקדמות בסקוואט במשקל גוף' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'תאריך' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'חזרה' })).toBeInTheDocument()
   })
 })
