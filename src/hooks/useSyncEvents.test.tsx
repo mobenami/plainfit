@@ -25,7 +25,7 @@ describe('useSyncEvents (auth spec AC16, AC24)', () => {
     expect(router.revalidate).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a pulled language choice before revalidating (Hebrew language support spec AC22)', async () => {
+  it('shows a pulled language choice and leaves the reload to the language switch (Hebrew language support spec AC22)', async () => {
     await saveLanguage('en')
     await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'he' })
     let languageAtRevalidate: string | null = null
@@ -37,7 +37,10 @@ describe('useSyncEvents (auth spec AC16, AC24)', () => {
     }
     render(<Probe router={router} />)
     act(() => emitSyncEvent('changed'))
-    await waitFor(() => expect(router.revalidate).toHaveBeenCalled())
-    expect(languageAtRevalidate).toBe('he')
+    await waitFor(() => expect(getLanguage()).toBe('he'))
+    // useLanguageWiring reloads the screen on the switch; this hook doesn't reload it again.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(router.revalidate).not.toHaveBeenCalled()
+    expect(languageAtRevalidate).toBeNull()
   })
 })

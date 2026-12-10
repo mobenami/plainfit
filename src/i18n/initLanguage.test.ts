@@ -34,6 +34,13 @@ describe('initLanguage (Hebrew language support spec AC1-AC4)', () => {
     await initLanguage(['en-US'])
     expect(getLanguage()).toBe('he')
   })
+
+  it('shows a pulled choice on a device that never chose itself (AC23)', async () => {
+    await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'he' })
+    await initLanguage(['en-US'])
+    expect(getLanguage()).toBe('he')
+    expect(await repository.getDeviceLanguage()).toBe('he')
+  })
 })
 
 describe('chooseLanguage (AC6, AC27)', () => {
@@ -65,18 +72,18 @@ describe('applyAccountLanguage (AC22, AC24)', () => {
   it('shows a synced choice', async () => {
     await repository.saveLanguage('en')
     await untrackedDb.userLanguage.put({ key: LANGUAGE_ROW_KEY, language: 'he' })
-    expect(await applyAccountLanguage()).toBe(true)
+    expect(await applyAccountLanguage()).toBe('he')
     expect(getLanguage()).toBe('he')
   })
 
-  it('reports a read failure and keeps the language on screen', async () => {
+  it('keeps the language on screen when the device data cannot be read', async () => {
     vi.spyOn(repository, 'adoptAccountLanguage').mockRejectedValue(new Error('IndexedDB unavailable'))
-    expect(await applyAccountLanguage()).toBe(false)
+    expect(await applyAccountLanguage()).toBeNull()
     expect(getLanguage()).toBe('en')
   })
 
   it('leaves the device alone when there is nothing to adopt', async () => {
-    expect(await applyAccountLanguage()).toBe(true)
+    expect(await applyAccountLanguage()).toBeNull()
     expect(await db.settings.get('language')).toBeUndefined()
   })
 })

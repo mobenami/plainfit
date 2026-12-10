@@ -545,6 +545,21 @@ describe('language sync (Hebrew language support spec AC22, AC23, AC25, AC26)', 
     expect(await language(b)).toBe('he')
   })
 
+  it('AC23: first sign-in tells the open screen that account data arrived, so its language shows without a tap', async () => {
+    const server = new FakeServer()
+    server.createUser(USER)
+    const a = device(server)
+    await saveLanguage('he', a.db)
+    await a.engine.syncAfterSignIn(USER)
+
+    const b = device(server)
+    const events: string[] = []
+    const stop = onSyncEvent((event) => events.push(event))
+    await b.engine.syncAfterSignIn(USER)
+    stop()
+    expect(events).toContain('changed')
+  })
+
   it('AC23: first sign-in, only the device has a choice: it uploads, even onto an account with a program', async () => {
     const server = new FakeServer()
     server.createUser(USER)

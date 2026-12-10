@@ -11,17 +11,20 @@ import { setDisplayedLanguage } from './languageStore'
  * state is in the right language too (AC9).
  */
 export async function initLanguage(preferred: readonly string[] = navigator.languages): Promise<void> {
-  let stored: Language | null = null
+  let stored: Language | null
   try {
     stored = await getDeviceLanguage()
   } catch (error) {
     // IndexedDB can't be opened: fall back to the browser's language. Every
     // route then shows the load-error state (main.tsx renders anyway).
     if (!(error instanceof Error)) throw error
+    setDisplayedLanguage(defaultLanguage(preferred))
+    return
   }
   setDisplayedLanguage(stored ?? defaultLanguage(preferred))
-  // A choice synced from another device while this one was closed or mid-workout.
-  if (stored !== null) await applyAccountLanguage()
+  // A choice synced from another device while this one was closed or
+  // mid-workout, including on a device that never chose itself (AC23).
+  await applyAccountLanguage()
 }
 
 /**
@@ -43,16 +46,21 @@ export async function chooseLanguage(language: Language): Promise<'saved' | 'sav
 /**
  * AC22-AC24: shows a choice that sync brought in, unless a workout is active.
  * Runs at boot, after a pull changed data and after each completed navigation.
- * Returns false if the device's data couldn't be read; the language on screen
- * then stays as it is, and the next trigger tries again.
+ * Returns the language it switched to, or null if nothing changed.
+ *
+ * Best effort: if the device's data can't be read, the language on screen
+ * stays as it is and the next trigger tries again. There is no UI state for
+ * it: the screen is still usable, and any route reading the database shows
+ * the shared load-error state itself.
  */
-export async function applyAccountLanguage(): Promise<boolean> {
+export async function applyAccountLanguage(): Promise<Language | null> {
+  let adopted: Language | null
   try {
-    const adopted = await adoptAccountLanguage()
-    if (adopted !== null) setDisplayedLanguage(adopted)
-    return true
+    adopted = await adoptAccountLanguage()
   } catch (error) {
     if (!(error instanceof Error)) throw error
-    return false
+    return null
   }
+  if (adopted !== null) setDisplayedLanguage(adopted)
+  return adopted
 }
