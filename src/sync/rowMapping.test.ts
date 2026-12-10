@@ -160,6 +160,13 @@ describe('toServer and fromServer', () => {
     expect(back.record.row).toEqual({ types: ['pull'], equipment: [], equipmentChangedAt: null })
   })
 
+  it('stores each pulled equipment id once (the server allows duplicates)', () => {
+    const back = fromServer('userExerciseTypes', {
+      user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types: ['pull'], equipment: ['pull_up_bar', 'pull_up_bar'],
+    })
+    expect(back.record.row).toMatchObject({ equipment: ['pull_up_bar'] })
+  })
+
   it.each([
     ['an unknown id', ['rings']],
     ['not a list', 'pull_up_bar'],

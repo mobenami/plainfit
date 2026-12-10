@@ -327,6 +327,17 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
     ])
   })
 
+  it('treats a row saved before the bar as unchanged when the same selection is pulled with no equipment', async () => {
+    const { untracked } = pair()
+    await untracked.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
+    const { changed } = await applyRemote(
+      { expectUserId: USER, userId: USER, records: [selectionRecord(['pull'], '2026-12-02T08:00:00.000Z')], cursors: {} },
+      untracked,
+    )
+    expect(changed).toBe(false)
+    expect(await untracked.userExerciseTypes.get('selection')).toEqual({ key: 'selection', types: ['pull'] })
+  })
+
   it('applies a pulled selection with the bar; a later pending local change still wins', async () => {
     const { tracked, untracked } = pair()
     const withBar = (modifiedAt: string): SyncRecord => ({

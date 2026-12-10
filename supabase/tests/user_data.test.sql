@@ -3,7 +3,7 @@
 -- delete_my_account removes exactly the caller's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(103);
+select plan(106);
 
 -- Two users and a row of each kind for user B.
 insert into auth.users (id, email, aud, role) values
@@ -184,6 +184,13 @@ select isnt_empty($$ update user_exercise_types set equipment = '{pull_up_bar}',
   'A saves own equipment');
 select is((select equipment from user_exercise_types), array['pull_up_bar'],
   'A reads own equipment, and only own');
+select ok((select equipment_changed_at is not null from user_exercise_types),
+  'A reads own equipment_changed_at');
+-- An app version from before the bar writes only types: the equipment stays.
+select isnt_empty($$ update user_exercise_types set types = '{squat,pull}', modified_at = now() + interval '5500 ms' returning user_id $$,
+  'an old client updates only the types');
+select is((select equipment from user_exercise_types), array['pull_up_bar'],
+  'equipment survives an update that leaves it out');
 select throws_ok($$ update user_exercise_types set equipment = '{rings}', modified_at = now() + interval '6 s' $$,
   '23514', null, 'unknown equipment is rejected');
 

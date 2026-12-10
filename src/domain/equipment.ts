@@ -2,7 +2,7 @@
 // so which exercise a chain level shows. The stored chain level never changes
 // because of equipment; only what it shows does. Pure.
 
-import type { Catalog, Equipment, Exercise } from '../data/catalog/types'
+import type { Catalog, Equipment, Exercise } from '../data/catalog/types.ts'
 
 /** Every known equipment id, in display order. */
 export const EQUIPMENT: readonly Equipment[] = ['pull_up_bar']

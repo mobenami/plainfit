@@ -9,7 +9,7 @@ import { LANGUAGE_KEY, PROGRAM_KEY, SELECTION_KEY } from '../data/syncRepository
 import { isLanguage, type Language } from '../i18n/language'
 import { isExerciseType, isValidSelection, type ExerciseType } from '../domain/exerciseTypes'
 import type { LevelChange, Rating, SessionPlanEntry } from '../domain/workout'
-import { isEquipment } from '../domain/equipment'
+import { isEquipment, normalizeEquipment } from '../domain/equipment'
 import type { Equipment } from '../data/catalog/types'
 
 export const SERVER_TABLE: Record<SyncedTable, string> = {
@@ -91,8 +91,8 @@ function equipmentOf(row: ServerRow): Equipment[] {
   if (!Array.isArray(value) || !value.every((e) => typeof e === 'string' && isEquipment(e))) {
     throw new Error('Column equipment has an unexpected shape')
   }
-  // Safe: every item passed isEquipment above.
-  return value as Equipment[]
+  // The server allows duplicates; store each id once, in display order.
+  return normalizeEquipment(value)
 }
 
 /** A plan entry: the fields progression reads (`topLevel` is optional; pull-up bar spec AC14). */

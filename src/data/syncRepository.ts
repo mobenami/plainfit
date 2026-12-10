@@ -218,7 +218,15 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
       equipment: record.row.equipment,
       equipmentChangedAt: record.row.equipmentChangedAt,
     }
-    if (sameRow(existing ?? null, next)) return false
+    // A row saved before the bar has no equipment fields: compare it as none.
+    const current: UserExerciseTypesRow | null = existing
+      ? {
+          ...existing,
+          equipment: normalizeEquipment(existing.equipment ?? []),
+          equipmentChangedAt: existing.equipmentChangedAt ?? null,
+        }
+      : null
+    if (sameRow(current, next)) return false
     await database.userExerciseTypes.put(next)
     return true
   }

@@ -7,7 +7,6 @@
 import type {
   Catalog,
   Category,
-  Equipment,
   Exercise,
   Measure,
   PlacementRule,
@@ -17,6 +16,7 @@ import type {
   ProgramLevel,
   ProgramSlot,
 } from './types.ts'
+import { EQUIPMENT } from '../../domain/equipment.ts'
 
 type SqlValue = string | number | boolean | null
 type Row = Record<string, SqlValue>
@@ -199,7 +199,6 @@ const CATEGORIES: readonly Category[] = ['push', 'legs', 'pull', 'core', 'cardio
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 const LEVELS: readonly ProgramLevel[] = ['beginner', 'intermediate', 'advanced']
 const TESTS: readonly PlacementTest[] = ['push_ups_max', 'squats_60s', 'plank_sec']
-const EQUIPMENT: readonly Equipment[] = ['pull_up_bar']
 
 export function parseSeed(sql: string): Catalog {
   const byTable: Record<TableName, Row[]> = {

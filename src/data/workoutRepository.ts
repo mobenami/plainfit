@@ -60,8 +60,10 @@ function placementValueFor(
 /**
  * The slot's last session in its counting history: same program, day and
  * position, an ended session that didn't skip the slot, sets at the chain's
- * current exercise logged since `levelSince`: the chain's level last changed,
- * or the equipment did while the level needs it (pull-up bar spec AC13).
+ * current exercise logged since `levelSince` (when the chain's level last
+ * changed). `sessionsFrom`, when set, is an equipment change that restarted
+ * the chain (pull-up bar spec AC13): a session that started before it is
+ * left out whole, so a toggle during a workout never leaves part of it.
  */
 function lastSlotSession(
   ended: WorkoutSessionRow[],
@@ -69,9 +71,11 @@ function lastSlotSession(
   position: number,
   exerciseSlug: string,
   levelSince: string,
+  sessionsFrom: string | null,
 ): LastSlotSession | null {
   for (const session of ended) {
     if (session.skipped.includes(position)) continue
+    if (sessionsFrom !== null && session.startedAt < sessionsFrom) continue
     const sets = (setsBySession.get(session.id) ?? [])
       .filter(
         (s) =>
@@ -165,11 +169,14 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
         if (!levelRow) throw new Error(`No level for chain ${slot.chain}`)
         const exercise = shownExercise(catalog, slot.chain, levelRow.level, equipment)
         const since = historySince(catalog, slot.chain, levelRow.level, levelRow.updatedAt, equipmentChangedAt)
+        // An equipment cutoff drops whole sessions; a level change keeps the
+        // sets logged after it in the same session ("Too hard / pain", AC34).
+        const sessionsFrom = since === levelRow.updatedAt ? null : since
         return {
           slot,
           level: levelRow.level,
           placementValue: placementValueFor(levelRow, since, placements),
-          last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, since),
+          last: lastSlotSession(sameDay, setsBySession, slot.position, exercise.slug, levelRow.updatedAt, sessionsFrom),
         }
       })
       const lastTrained = await lastTrainedAt(database)

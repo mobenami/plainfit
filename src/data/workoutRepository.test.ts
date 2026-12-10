@@ -609,6 +609,34 @@ describe('workouts with a pull-up bar (pull-up bar spec AC9-AC14)', () => {
     expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
   })
 
+  it('AC13: unchecking and checking again during a workout leaves that whole workout out of the history', async () => {
+    const database = await advancedAt(7)
+    await toggle(database, true, day(1, 10))
+    await play(database, day(2), { 3: { results: [10, 10, 10, 10] } }) // A: Negative 6 → 7 next time
+    await play(database, day(3)) // B
+    // Day A again: first two Negative sets 9, then the toggles, then two sets of 6.
+    const id = await startSession(day(5), database)
+    const { plan } = await activePlan(database)
+    for (const [index, entry] of plan.entries()) {
+      const results = entry.position === 3 ? [9, 9, 6, 6] : Array<number>(entry.sets).fill(entry.target)
+      for (const [i, result] of results.entries()) {
+        if (entry.position === 3 && i === 2) {
+          await toggle(database, false, day(5, 10))
+          await toggle(database, true, day(5, 11))
+        }
+        // Sets before the toggles are logged before them, the rest after.
+        const at = entry.position === 3 && i >= 2 ? day(5, 12) : day(5, 9)
+        await logSet({ sessionId: id, position: entry.position, setNumber: i + 1, result }, at, database)
+      }
+      if (index < plan.length - 1) await rateExercise({ sessionId: id, position: entry.position, rating: 'good' }, database)
+    }
+    await endSession(id, day(5, 13), database)
+    await play(database, day(6)) // B
+    await startSession(day(7), database)
+    // Not judged on the two sets after the toggles alone: a restart at target_min.
+    expect(pullOf((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'negative_pull_up', target: 6 })
+  })
+
   it('a toggle writes no level row, so it cannot undo another device\'s level change', async () => {
     const database = await advancedAt(7)
     await database.syncOutbox.clear()
