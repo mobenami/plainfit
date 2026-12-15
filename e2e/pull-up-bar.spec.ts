@@ -59,7 +59,12 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const h1 = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name, exact: typeof name === 'string' })
 const spin = (page: Page, name: string | RegExp) => page.getByRole('spinbutton', { name })
-const checkbox = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
+const TYPE_GROUPS = ['Push', 'Shoulders', 'Squat', 'Hips', 'Calves', 'Pull', 'Plank', 'Front core', 'Side plank', 'Finishers']
+/** A type now has no checkbox of its own: its "Automatic" box in the type's group stands for it. */
+const checkbox = (page: Page, name: string) =>
+  TYPE_GROUPS.includes(name)
+    ? page.getByRole('group', { name, exact: true }).getByRole('checkbox', { name: 'Automatic', exact: true })
+    : page.getByRole('checkbox', { name, exact: true })
 const alertBox = (page: Page) => page.getByRole('alert')
 const target = (page: Page) => page.getByRole('status', { name: 'Target' })
 const levelChanges = (page: Page) => page.getByRole('list', { name: 'Level changes' }).getByRole('listitem')
@@ -69,7 +74,7 @@ const nextExercises = (page: Page) =>
 
 const TYPES = ['Push', 'Shoulders', 'Squat', 'Hips', 'Calves', 'Pull', 'Plank', 'Front core', 'Side plank', 'Finishers']
 const BAR = 'Pull-up bar'
-const SELECTION_ERROR = 'Choose at least one exercise type besides Finishers.'
+const SELECTION_ERROR = 'Choose at least one exercise besides Finishers.'
 const SAVE_ERROR = "Couldn't save your exercises on this device. Try again."
 
 /** Opens the app at `startIso` on Playwright's clock, at the onboarding intro. */
@@ -248,9 +253,8 @@ test.describe('the pull-up bar option', () => {
     await expect(h1(page, 'Choose your exercises')).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'Equipment', exact: true })).toBeVisible()
     await expect(page.getByText('Check what you have at home.', { exact: true })).toBeVisible()
-    const boxes = page.getByRole('checkbox')
-    await expect(boxes).toHaveCount(11)
-    await expect(boxes.nth(10)).toHaveAccessibleName(BAR)
+    // The bar is the last checkbox, after the ten type groups.
+    await expect(page.getByRole('checkbox').last()).toHaveAccessibleName(BAR)
     await expect(checkbox(page, BAR)).not.toBeChecked()
   })
 

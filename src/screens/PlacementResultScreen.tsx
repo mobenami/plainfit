@@ -8,7 +8,7 @@ import { ProgramDays } from './placement/ProgramDays'
 import styles from './PlacementResultScreen.module.css'
 
 export function PlacementResultScreen() {
-  const { saved, days } = useLoaderData<ResultData>()
+  const { saved, days, minutes, exerciseTestLines } = useLoaderData<ResultData>()
   const navigate = useNavigate()
   const { placementResult } = saved
   const t = useT()
@@ -21,16 +21,22 @@ export function PlacementResultScreen() {
       <section className={styles.card}>
         <h2 className={styles.programName}>{program.name}</h2>
         {program.description && <p className={styles.muted}>{program.description}</p>}
-        <p>{t.result.daysAWeek(program.daysPerWeek, program.estMinutes)}</p>
+        {/* Choose individual exercises spec AC15: minutes for the next workout's exercises. */}
+        <p>{t.result.daysAWeek(program.daysPerWeek, minutes)}</p>
       </section>
-      {/* Exercise types spec AC9: only the tests taken; none taken, no list. */}
+      {/* Exercise types spec AC9: only the tests taken; none taken, no list. Then
+          each exercise test (choose individual exercises spec AC11). */}
       {(placementResult.pushUpsMax !== null ||
         placementResult.squats60s !== null ||
-        placementResult.plankSec !== null) && (
+        placementResult.plankSec !== null ||
+        exerciseTestLines.length > 0) && (
         <ul className={styles.results}>
           {placementResult.pushUpsMax !== null && <li>{t.result.pushUps(placementResult.pushUpsMax)}</li>}
           {placementResult.squats60s !== null && <li>{t.result.squats(placementResult.squats60s)}</li>}
           {placementResult.plankSec !== null && <li>{t.result.plank(placementResult.plankSec)}</li>}
+          {exerciseTestLines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
       )}
       <ProgramDays days={days} />

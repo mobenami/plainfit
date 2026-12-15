@@ -29,7 +29,12 @@ const freshEmail = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@e
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-const checkbox = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
+const TYPE_GROUPS = ['Push', 'Shoulders', 'Squat', 'Hips', 'Calves', 'Pull', 'Plank', 'Front core', 'Side plank', 'Finishers']
+/** A type now has no checkbox of its own: its "Automatic" box in the type's group stands for it. */
+const checkbox = (page: Page, name: string) =>
+  TYPE_GROUPS.includes(name)
+    ? page.getByRole('group', { name, exact: true }).getByRole('checkbox', { name: 'Automatic', exact: true })
+    : page.getByRole('checkbox', { name, exact: true })
 const nextExercises = (page: Page) =>
   page.getByRole('list', { name: 'Next workout exercises' }).getByRole('listitem').allTextContents()
 
@@ -156,9 +161,12 @@ test("AC29: another account's selection never appears", async ({ browser }) => {
 
   const b = await device(browser)
   await signIn(b.page, freshEmail('types-b'))
-  // A new account has no program: onboarding, with every type checked.
+  // A new account has no program: onboarding, with nothing checked
+  // (choose-individual-exercises AC2), so none of A's nine Automatic types shows.
   await expect(button(b.page, 'Start placement test')).toBeVisible()
   await link(b.page, 'Choose exercise types').click()
-  await expect(checkbox(b.page, 'Push')).toBeChecked()
+  await expect(h1(b.page, 'Choose your exercises')).toBeVisible()
+  await expect(checkbox(b.page, 'Squat')).not.toBeChecked()
+  await expect(b.page.getByRole('checkbox', { checked: true })).toHaveCount(0)
   await Promise.all([a.context.close(), b.context.close()])
 })

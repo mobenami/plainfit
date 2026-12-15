@@ -17,6 +17,7 @@ import {
   startSession,
   switchToEasier,
 } from './workoutRepository'
+import { ALL_TYPES } from '../domain/exerciseTypes'
 import { assignProgram, type PlacementResults } from '../domain/placement'
 import type { Rating } from '../domain/workout'
 
@@ -736,5 +737,96 @@ describe('workouts with a pull-up bar (pull-up bar spec AC9-AC14)', () => {
     if (lastPosition === undefined) throw new Error('empty plan')
     await rateAndEnd({ sessionId: id, position: lastPosition, rating: 'good' }, day(2, 11), database)
     expect(await pullLevel(database)).toBe(6)
+  })
+})
+
+// Choose individual exercises spec AC12, AC14, AC16-AC19.
+describe('picked slots in workouts', () => {
+  const INTERMEDIATE: PlacementResults = { pushUpsMax: 14, squats60s: 30, plankSec: 45 }
+  const INTERMEDIATE_NONE: PlacementResults = { pushUpsMax: null, squats60s: null, plankSec: null }
+
+  async function onboardPicked(picks: string[], exerciseResults: Record<string, number>) {
+    const database = freshDb()
+    await saveOnboarding(
+      {
+        results: INTERMEDIATE,
+        assignment: assignProgram(INTERMEDIATE, catalog, undefined, picks),
+        now: assigned,
+        picks,
+        exerciseResults,
+      },
+      database,
+    )
+    return database
+  }
+
+  const pushEntry = (plan: { position: number; exerciseSlug: string; target: number; sets: number }[]) =>
+    plan.find((e) => e.position === 1003)
+
+  it('plans the picked exercise from 65% of its test, then raises it with no cap', async () => {
+    const database = await onboardPicked(['knee_push_up'], { knee_push_up: 20 })
+    const first = await play(database, day(1))
+    expect(pushEntry(first)).toMatchObject({ exerciseSlug: 'knee_push_up', target: 13, sets: 3 })
+    expect(first.some((e) => e.chain === 'push' && e.position !== 1003)).toBe(false)
+    await play(database, day(3))
+    await startSession(day(5), database)
+    expect(pushEntry((await activePlan(database)).plan)).toMatchObject({ target: 14, sets: 3 })
+    // A picked slot never changes the stored level.
+    expect(await database.userChainLevels.get('push')).toMatchObject({ level: 4 })
+  })
+
+  it('a picked Push-up starts from the push-ups placement test', async () => {
+    const database = await onboardPicked(['push_up'], {})
+    await startSession(day(1), database)
+    expect(pushEntry((await activePlan(database)).plan)).toBeUndefined()
+    expect((await activePlan(database)).plan[0]).toMatchObject({ exerciseSlug: 'push_up', position: 1004, target: 9 })
+  })
+
+  it('AC19: a skip restarts at target_min; a skip at target_min also takes a set, once', async () => {
+    const database = await onboardPicked(['knee_push_up'], { knee_push_up: 20 })
+    const skipOnce = async (date: number) => {
+      const id = await startSession(day(date), database)
+      const session = await activePlan(database)
+      await logSet({ sessionId: id, position: 1003, setNumber: 1, result: 5 }, day(date), database)
+      await skipExercise({ sessionId: id, position: 1003 }, database)
+      await expect(
+        switchToEasier({ sessionId: id, position: 1003, fromSlug: 'knee_push_up' }, day(date), database),
+      ).rejects.toThrow()
+      await endSession(id, day(date), database)
+      return pushEntry(session.plan)
+    }
+    expect(await skipOnce(1)).toMatchObject({ target: 13, sets: 3 })
+    await play(database, day(2))
+    expect(await skipOnce(3)).toMatchObject({ target: 8, sets: 3 })
+    await play(database, day(4))
+    expect(await skipOnce(5)).toMatchObject({ target: 8, sets: 2 })
+    await play(database, day(6))
+    // Skipped at target_min: the next session has one set fewer, the one after it the normal count.
+    expect(pushEntry(await play(database, day(7)))).toMatchObject({ target: 8, sets: 2 })
+    await play(database, day(8))
+    expect(pushEntry(await play(database, day(9)))).toMatchObject({ target: 9, sets: 3 })
+  })
+
+  it('AC16: back to Automatic and picked again continues the picked history', async () => {
+    const database = await onboardPicked(['knee_push_up'], { knee_push_up: 20 })
+    await play(database, day(1))
+    await play(database, day(2))
+    const save = (picks: string[]) =>
+      saveExerciseTypes({ types: [...ALL_TYPES], equipment: [], tests: [], results: INTERMEDIATE_NONE, now: day(2, 12), picks }, database)
+    await save([])
+    expect(pushEntry(await play(database, day(3)))).toBeUndefined()
+    await play(database, day(4))
+    await save(['knee_push_up'])
+    await startSession(day(5), database)
+    expect(pushEntry((await activePlan(database)).plan)).toMatchObject({ exerciseSlug: 'knee_push_up', target: 14 })
+  })
+
+  it('AC19: a workout with only a picked skip and no sets is kept, and the next starts lighter', async () => {
+    const database = await onboardPicked(['knee_push_up'], { knee_push_up: 20 })
+    const id = await startSession(day(1), database)
+    await skipExercise({ sessionId: id, position: 1003 }, database)
+    expect(await endSession(id, day(1), database)).toBe('ended')
+    await startSession(day(2), database)
+    expect(pushEntry((await activePlan(database)).plan)).toMatchObject({ target: 8, sets: 3 })
   })
 })

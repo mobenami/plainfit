@@ -211,3 +211,17 @@ describe('currentPlacement and firstPlacementFor skip tests for added types (exe
     expect(firstPlacementFor([earlyAdded, onboarding], 'intermediate_3x', catalog)).toEqual(onboarding)
   })
 })
+
+// Choose individual exercises plan, decision 2.
+describe('assignProgram with picks', () => {
+  it('a picked tested type gets its level only from its test; untested picked types none', () => {
+    const tested = assignProgram({ pushUpsMax: 14, squats60s: null, plankSec: null }, catalog, ['push', 'pull', 'shoulder'], ['push_up', 'pike_push_up'])
+    expect(tested.programSlug).toBe('intermediate_3x')
+    expect(tested.chainLevels.find((c) => c.chain === 'push')).toEqual({ chain: 'push', level: 4 })
+    expect(tested.chainLevels.some((c) => c.chain === 'shoulder')).toBe(false)
+    expect(tested.chainLevels.some((c) => c.chain === 'pull')).toBe(true)
+    const untested = assignProgram({ pushUpsMax: null, squats60s: null, plankSec: null }, catalog, ['push', 'pull'], ['knee_push_up'])
+    expect(untested.programSlug).toBe('beginner_3x')
+    expect(untested.chainLevels.some((c) => c.chain === 'push')).toBe(false)
+  })
+})

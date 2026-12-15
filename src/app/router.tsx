@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AccountScreen } from '../screens/AccountScreen'
+import { ExerciseTestScreen } from '../screens/ExerciseTestScreen'
 import { ExerciseTypesScreen } from '../screens/ExerciseTypesScreen'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { HistoryWorkoutScreen } from '../screens/HistoryWorkoutScreen'
@@ -100,6 +101,12 @@ export const routes: RouteObject[] = [
             action: exercisesAction,
             element: <PlankScreen basePath="/exercises" submitLabel="save" saveError="exercises" />,
           },
+          {
+            // A picked exercise's max test (choose individual exercises spec AC8).
+            path: 'test/:exercise',
+            action: exercisesAction,
+            element: <ExerciseTestScreen basePath="/exercises" submitLabel="save" saveError="exercises" />,
+          },
         ],
       },
       { path: '/onboarding/result', loader: resultLoader, element: <PlacementResultScreen /> },
@@ -114,6 +121,7 @@ export const routes: RouteObject[] = [
           { path: 'push-ups', action: onboardingAction, element: <PushUpsScreen /> },
           { path: 'squats', action: onboardingAction, element: <SquatsScreen /> },
           { path: 'plank', action: onboardingAction, element: <PlankScreen /> },
+          { path: 'test/:exercise', action: onboardingAction, element: <ExerciseTestScreen /> },
         ],
       },
     ],

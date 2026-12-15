@@ -111,12 +111,19 @@ export const he: Messages = {
   },
   exerciseTypesScreen: {
     onboardingTitle: 'בחר את התרגילים שלך',
-    onboardingLine: 'האימונים שלך כוללים רק את הסוגים שתבחר. אפשר לשנות את זה אחר כך.',
+    onboardingLine: 'האימונים שלך כוללים רק את התרגילים שתבחר. אפשר לשנות את זה אחר כך.',
     settingsTitle: 'התרגילים שלך',
-    settingsLine: 'האימונים שלך כוללים רק את הסוגים שתבחר. שינויים חלים מהאימון הבא.',
-    invalid: 'בחר לפחות סוג תרגיל אחד מלבד תרגילי סיום.',
+    settingsLine: 'האימונים שלך כוללים רק את התרגילים שתבחר. שינויים חלים מהאימון הבא.',
+    invalid: 'בחר לפחות תרגיל אחד מלבד תרגילי סיום.',
+    automatic: 'אוטומטי',
+    needsBar: 'דורש מוט מתח',
     equipmentHeading: 'ציוד',
     equipmentLine: 'סמן מה יש לך בבית.',
+  },
+  exerciseTest: {
+    repsText: 'עשה כמה שיותר חזרות בסט אחד. עצור כשהטכניקה נשברת. אם אתה לא מצליח לעשות אחת, השאר 0.',
+    secondsText: 'החזק כמה שיותר זמן בטכניקה טובה. לחץ על עצור כשהטכניקה נשברת.',
+    weakerSide: 'בדוק את הצד החלש שלך.',
   },
   placement: {
     submit: { seeMyProgram: 'הצג את התוכנית שלי', seeMyResults: 'הצג את התוצאות שלי', save: 'שמור' },
@@ -145,6 +152,7 @@ export const he: Messages = {
     pushUps: (n) => `שכיבות סמיכה: ${n}`,
     squats: (n) => `סקוואטים ב־60 שנ׳: ${n}`,
     plank: (n) => `פלאנק: ${n} שנ׳`,
+    exerciseTest: (exercise, amount) => `${exercise}: ${amount}`,
     rotation: (a, b) => `האימונים מתחלפים: ${a}, ${b}, ${a} בשבוע אחד, ואז ${b}, ${a}, ${b} בשבוע הבא.`,
   },
   retest: {
@@ -191,6 +199,7 @@ export const he: Messages = {
     skipTitle: 'לדלג על התרגיל הזה?',
     skipConfirm: 'דלג על התרגיל',
     easiest: 'זו הגרסה הקלה ביותר.',
+    pickedSkipLine: 'בפעם הבאה הוא יתחיל קל יותר.',
     endTitle: 'לסיים את האימון?',
     keepGoing: 'המשך להתאמן',
     setsSaved: 'הסטים שרשמת נשמרו.',

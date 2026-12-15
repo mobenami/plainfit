@@ -1,15 +1,22 @@
 import { redirect, type ActionFunctionArgs } from 'react-router'
 import { catalog } from '../data/catalog'
-import { getSavedProgram, saveOnboarding, type SavedProgram } from '../data/onboardingRepository'
+import {
+  getOnboardingExerciseTests,
+  getSavedProgram,
+  saveOnboarding,
+  type SavedProgram,
+} from '../data/onboardingRepository'
 import { getHistory } from '../data/historyRepository'
 import { getAuthState } from '../sync/auth'
 import { dismissRetestPrompt, getRetestDue } from '../data/retestRepository'
 import { getHomeStatus, startSession } from '../data/workoutRepository'
 import { newVariantSlugs, streak, type Streak } from '../domain/history'
-import { testsFor } from '../domain/exerciseTypes'
+import { retestTests, selectionSteps, workoutTypes } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
-import { dayExercises, dayLabel, type DayPlan } from '../domain/program'
-import { formatSummaryLines, type FormattedLine } from '../domain/workout'
+import { dayLabel, type DayPlan } from '../domain/program'
+import { formatAmount, formatSummaryLines, type FormattedLine } from '../domain/workout'
+import { sameSteps } from '../data/exerciseTypesRepository'
+import { nextWorkoutMinutes, savedDays } from './savedDays'
 import { displayText } from '../i18n/display'
 import { parsePlacementForm } from './parsePlacementForm'
 
@@ -58,8 +65,9 @@ export async function homeLoader(): Promise<HomeData | Response> {
   const now = new Date()
   const status = await getHomeStatus(now)
   const history = await getHistory()
-  // Exercise types spec AC24, AC26: the retest runs the selected tested types' tests only.
-  const testCount = testsFor(saved.exerciseTypes).length
+  // Exercise types spec AC24, AC26: the retest runs the selection's tests only
+  // (choose individual exercises spec AC23: a picked placement exercise's too).
+  const testCount = retestTests({ types: saved.exerciseTypes, picks: saved.picks }, catalog).length
   const retestDue = testCount > 0 && !status.inProgress && (await getRetestDue(now))
   // The notes describe the next workout's targets; a workout in progress keeps its own.
   let note: HomeData['note'] = null
@@ -71,18 +79,23 @@ export async function homeLoader(): Promise<HomeData | Response> {
   const counted = history.ended.filter((e) => e.sets.length > 0)
   // Names and labels in the language on screen (Hebrew language support spec AC10).
   const { catalog: shown, formats } = displayText()
-  const exercises =
-    dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment).find(
-      (d) => d.dayCode === saved.nextDayCode,
-    )?.exercises ?? []
+  const nextDay = savedDays(saved, shown, formats).find((d) => d.dayCode === saved.nextDayCode)
+  const exercises = nextDay?.exercises ?? []
   const startingLevels = history.firstPlacement
     ? // With the selection, so an added slot's chain has its starting level (exercise types plan).
-      assignProgram(history.firstPlacement, catalog, saved.exerciseTypes).chainLevels
+      assignProgram(
+        history.firstPlacement,
+        catalog,
+        workoutTypes({ types: saved.exerciseTypes, picks: saved.picks }, saved.equipment, catalog),
+      ).chainLevels
     : []
   const tagged = newVariantSlugs({
     exercises,
     startingLevels,
     loggedSlugs: new Set(history.ended.flatMap((e) => e.sets.map((s) => s.exerciseSlug))),
+    // Choose individual exercises plan, decision 4.
+    pickedSlugs: nextDay?.pickedSlugs ?? [],
+    hasTrained: counted.length > 0,
   })
   const last = history.ended[0]
 
@@ -156,13 +169,23 @@ export async function requireNoProgramLoader(): Promise<OnboardingData | Respons
 export interface ResultData {
   saved: SavedProgram
   days: DayPlan[]
+  /** "about <n> min" for the next workout (choose individual exercises spec AC15). */
+  minutes: number
+  /** "Knee Push-up: 20 reps", one per exercise test taken with the placement (AC11). */
+  exerciseTestLines: string[]
 }
 
 export async function resultLoader(): Promise<ResultData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
-  const { catalog: shown, formats } = displayText()
-  return { saved, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment) }
+  const { catalog: shown, formats, t } = displayText()
+  const days = savedDays(saved, shown, formats)
+  const exerciseTestLines = (await getOnboardingExerciseTests()).map((test) => {
+    const exercise = shown.exercises.find((e) => e.slug === test.exerciseSlug)
+    if (!exercise) throw new Error(`No exercise with slug ${test.exerciseSlug}`)
+    return t.result.exerciseTest(exercise.name, formatAmount(test.result, exercise.measure, exercise.perSide, formats))
+  })
+  return { saved, days, minutes: nextWorkoutMinutes(saved, days), exerciseTestLines }
 }
 
 export interface PlacementActionData {
@@ -178,16 +201,34 @@ export async function onboardingAction({
   request,
 }: ActionFunctionArgs): Promise<PlacementActionData | Response> {
   const form = parsePlacementForm(await request.formData())
-  // Onboarding runs exactly the selected tested types' tests (AC3).
-  if (!form || form.tests.join() !== testsFor(form.types).join()) return { error: 'save-failed' }
+  if (!form) return { error: 'save-failed' }
+  const selection = { types: form.types, picks: form.picks }
+  // Onboarding runs exactly the selection's steps (exercise types spec AC3;
+  // choose individual exercises spec AC7): nothing is tested or leveled yet.
+  const expected = selectionSteps({
+    selection,
+    equipment: form.equipment,
+    levels: [],
+    takenSteps: [],
+    testedExercises: [],
+    catalog,
+  })
+  if (!sameSteps(expected, form)) return { error: 'save-failed' }
   try {
-    const assignment = assignProgram(form.results, catalog, form.types)
+    const assignment = assignProgram(
+      form.results,
+      catalog,
+      workoutTypes(selection, form.equipment, catalog),
+      form.picks,
+    )
     await saveOnboarding({
       results: form.results,
       assignment,
       now: new Date(),
       types: form.types,
       equipment: form.equipment,
+      picks: form.picks,
+      exerciseResults: form.exerciseResults,
     })
   } catch {
     // Assignment or the write failed (storage full, blocked, evicted). Nothing

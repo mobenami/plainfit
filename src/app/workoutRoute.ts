@@ -65,6 +65,16 @@ function whole(form: FormData, name: string): number | null {
   return Number(value)
 }
 
+/**
+ * A slot position: catalog (1-8), added (100+) or picked (1000+, choose
+ * individual exercises plan), so up to four digits; or null.
+ */
+function slotPosition(form: FormData): number | null {
+  const value = text(form, 'position')
+  if (value === null || !/^\d{1,4}$/.test(value)) return null
+  return Number(value)
+}
+
 function isIntent(value: string | null): value is WorkoutIntent {
   return WORKOUT_INTENTS.some((i) => i === value)
 }
@@ -87,7 +97,7 @@ export async function workoutAction({
   const rawIntent = text(form, 'intent')
   const intent = isIntent(rawIntent) ? rawIntent : null
   const sessionId = text(form, 'sessionId')
-  const position = whole(form, 'position')
+  const position = slotPosition(form)
   const failed: WorkoutActionData = { error: 'save-failed', intent }
   const now = new Date()
   try {

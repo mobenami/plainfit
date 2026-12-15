@@ -3,7 +3,8 @@
 // specs/features/20261207-1422-choose-exercise-types.md (AC1-AC19, AC24).
 // Pure: no React, Dexie or clock.
 
-import type { Catalog, PlacementTest, ProgramLevel, ProgramSlot } from '../data/catalog/types'
+import type { Catalog, Equipment, Exercise, PlacementTest, ProgramLevel, ProgramSlot } from '../data/catalog/types'
+import { canDo } from './equipment'
 
 /** The ten types in display order. Every type but Finishers is one chain. Labels live in src/i18n. */
 export const EXERCISE_TYPES = [
@@ -56,12 +57,22 @@ export function typeOfSlot(slot: Pick<ProgramSlot, 'chain' | 'isFinisher'>): Exe
   return isExerciseType(slot.chain) && slot.chain !== FINISHERS ? slot.chain : null
 }
 
-/** A placement test step: its path segment, type, test and the chain it places. */
+/**
+ * A placement test step: its path segment, type, test, the chain it places and
+ * the exercise it tests (a picked placement exercise reuses the step; choose
+ * individual exercises spec AC7).
+ */
 export const PLACEMENT_STEPS = [
-  { step: 'push-ups', type: 'push', test: 'push_ups_max', chain: 'push' },
-  { step: 'squats', type: 'squat', test: 'squats_60s', chain: 'squat' },
-  { step: 'plank', type: 'plank', test: 'plank_sec', chain: 'plank' },
-] as const satisfies readonly { step: string; type: ExerciseType; test: PlacementTest; chain: string }[]
+  { step: 'push-ups', type: 'push', test: 'push_ups_max', chain: 'push', exercise: 'push_up' },
+  { step: 'squats', type: 'squat', test: 'squats_60s', chain: 'squat', exercise: 'bodyweight_squat' },
+  { step: 'plank', type: 'plank', test: 'plank_sec', chain: 'plank', exercise: 'plank' },
+] as const satisfies readonly {
+  step: string
+  type: ExerciseType
+  test: PlacementTest
+  chain: string
+  exercise: string
+}[]
 
 export type PlacementStep = (typeof PLACEMENT_STEPS)[number]['step']
 
@@ -144,6 +155,12 @@ export function adaptedDaySlots(
   dayCode: string,
   types: readonly ExerciseType[],
   catalog: Catalog,
+  /**
+   * The available picks (choose individual exercises spec AC12, AC13): each
+   * slot of a picked type becomes one slot per pick, in group order. Pass
+   * `workoutTypes` as `types` with them.
+   */
+  picks: readonly string[] = [],
 ): ProgramSlot[] {
   const kept = catalogDaySlots(programSlug, dayCode, catalog).filter((s) => {
     const type = typeOfSlot(s)
@@ -151,11 +168,27 @@ export function adaptedDaySlots(
   })
   const main = kept.filter((s) => !s.isFinisher)
   const finishers = kept.filter((s) => s.isFinisher)
-  if (main.length > 0) return [...main, ...finishers]
-  const added = normalizeSelection(types)
-    .filter((t) => t !== FINISHERS)
-    .map((t) => addedSlot(programSlug, dayCode, t, catalog))
-  return [...added, ...finishers]
+  const slots =
+    main.length > 0
+      ? [...main, ...finishers]
+      : [
+          ...normalizeSelection(types)
+            .filter((t) => t !== FINISHERS)
+            .map((t) => addedSlot(programSlug, dayCode, t, catalog)),
+          ...finishers,
+        ]
+  if (picks.length === 0) return slots
+  return slots.flatMap((slot) => {
+    const type = typeOfSlot(slot)
+    const picked = type === null ? [] : typeExercises(type, catalog).filter((e) => picks.includes(e.slug))
+    if (picked.length === 0) return [slot]
+    return picked.map((exercise) => pickedSlot(slot, exercise))
+  })
+}
+
+/** A picked slot: the type's slot with the exercise's own position and chain. */
+function pickedSlot(base: ProgramSlot, exercise: Exercise): ProgramSlot {
+  return { ...base, position: pickedPosition(exercise), chain: exercise.chain }
 }
 
 /**
@@ -164,6 +197,19 @@ export function adaptedDaySlots(
  * workout in progress keeps working after the selection changes (AC21).
  */
 export function slotFor(programSlug: string, dayCode: string, position: number, catalog: Catalog): ProgramSlot {
+  if (isPickedPosition(position)) {
+    // A picked slot copies its type's slot on that day (choose individual exercises plan).
+    const exercise = pickedExerciseAt(position, catalog)
+    const type = typeOfExercise(exercise)
+    const day = catalogDaySlots(programSlug, dayCode, catalog)
+    const base =
+      type === FINISHERS
+        ? day.find((s) => s.isFinisher)
+        : (day.find((s) => !s.isFinisher && s.chain === exercise.chain) ??
+          addedSlot(programSlug, dayCode, type, catalog))
+    if (!base) throw new Error(`No finisher slot on ${programSlug} ${dayCode}`)
+    return pickedSlot(base, exercise)
+  }
   if (position >= ADDED_POSITION_BASE) {
     const type = ALL_TYPES[position - ADDED_POSITION_BASE]
     if (type === undefined || type === FINISHERS) throw new Error(`No added slot at position ${position}`)
@@ -215,15 +261,225 @@ export function levelsForSelection(input: {
   levels: readonly { chain: string }[]
   testLevel: (chain: string) => number | null
   catalog: Catalog
+  /**
+   * The saved picks (choose individual exercises plan, decision 2): a picked
+   * type's chain gets a level only from a placement test taken now.
+   */
+  picks?: readonly string[]
 }): { chain: string; level: number }[] {
+  const picked = pickedTypes(input.picks ?? [], input.catalog)
   const added: { chain: string; level: number }[] = []
   for (const slot of programSlots(input.programSlug, input.types, input.catalog)) {
     if (input.levels.some((l) => l.chain === slot.chain)) continue
     if (added.some((l) => l.chain === slot.chain)) continue
     const tested = PLACEMENT_STEPS.some((s) => s.chain === slot.chain)
+    const type = typeOfSlot(slot)
+    if (type !== null && picked.includes(type)) {
+      const level = tested ? input.testLevel(slot.chain) : null
+      if (level !== null) added.push({ chain: slot.chain, level })
+      continue
+    }
     const level = tested ? input.testLevel(slot.chain) : slot.defaultLevel
     if (level === null) throw new Error(`Chain ${slot.chain} needs its placement test`)
     added.push({ chain: slot.chain, level })
   }
   return added
+}
+
+// --- Picked exercises (specs/features/20261214-2113-choose-individual-exercises.md) ---
+
+/**
+ * Every chain an exercise can be picked from, pinned: a picked slot's position
+ * is PICKED_POSITION_BASE + index × 10 + level, so it must never change order.
+ */
+export const PICK_CHAINS = [
+  'push',
+  'shoulder',
+  'squat',
+  'hinge',
+  'calves',
+  'pull',
+  'plank',
+  'core_front',
+  'side_plank',
+  'jacks',
+  'climbers',
+  'burpee',
+] as const
+
+/** The finisher chains, in the Finishers group's order (spec Definitions). */
+export const FINISHER_CHAINS: readonly string[] = ['jacks', 'climbers', 'burpee']
+
+/** Picked slots use positions from here (catalog 1-8, added 100-108). */
+export const PICKED_POSITION_BASE = 1000
+
+/** The selection as saved: the selected types and the picked exercise slugs. */
+export interface Selection {
+  types: ExerciseType[]
+  picks: string[]
+}
+
+/** The type an exercise belongs to: Finishers for a finisher chain, else its chain's type. */
+export function typeOfExercise(exercise: Pick<Exercise, 'chain'>): ExerciseType {
+  if (FINISHER_CHAINS.includes(exercise.chain)) return FINISHERS
+  if (isExerciseType(exercise.chain) && exercise.chain !== FINISHERS) return exercise.chain
+  throw new Error(`Chain ${exercise.chain} has no exercise type`)
+}
+
+/** AC1: a type's exercises, its chains in order and each in level order. */
+export function typeExercises(type: ExerciseType, catalog: Catalog): Exercise[] {
+  const chains = type === FINISHERS ? FINISHER_CHAINS : [type]
+  return chains.flatMap((chain) =>
+    catalog.exercises.filter((e) => e.chain === chain).toSorted((a, b) => a.level - b.level),
+  )
+}
+
+/** Every pickable exercise in screen order (types in order, then each type's exercises). */
+function pickOrder(catalog: Catalog): Exercise[] {
+  return ALL_TYPES.flatMap((type) => typeExercises(type, catalog))
+}
+
+/** A picked slot's fixed position (AC16): one exercise per position. */
+export function pickedPosition(exercise: Pick<Exercise, 'chain' | 'level'>): number {
+  const index = (PICK_CHAINS as readonly string[]).indexOf(exercise.chain)
+  if (index < 0 || exercise.level < 1 || exercise.level > 9) {
+    throw new Error(`No picked position for ${exercise.chain} level ${exercise.level}`)
+  }
+  return PICKED_POSITION_BASE + index * 10 + exercise.level
+}
+
+export function isPickedPosition(position: number): boolean {
+  return position >= PICKED_POSITION_BASE
+}
+
+/** The exercise a picked position stands for. */
+export function pickedExerciseAt(position: number, catalog: Catalog): Exercise {
+  const offset = position - PICKED_POSITION_BASE
+  const chain = PICK_CHAINS[Math.floor(offset / 10)]
+  const exercise = catalog.exercises.find((e) => e.chain === chain && e.level === offset % 10)
+  if (offset < 0 || !exercise) throw new Error(`No picked exercise at position ${position}`)
+  return exercise
+}
+
+/** Known slugs of selected types only, without duplicates, in screen order. */
+export function normalizePicks(picks: readonly string[], types: readonly ExerciseType[], catalog: Catalog): string[] {
+  return pickOrder(catalog)
+    .filter((e) => picks.includes(e.slug) && types.includes(typeOfExercise(e)))
+    .map((e) => e.slug)
+}
+
+/** Types with at least one pick (AC3). */
+export function pickedTypes(picks: readonly string[], catalog: Catalog): ExerciseType[] {
+  return ALL_TYPES.filter((type) => typeExercises(type, catalog).some((e) => picks.includes(e.slug)))
+}
+
+/** Selected types with no pick: "Automatic" (spec Definitions). */
+export function automaticTypes(types: readonly ExerciseType[], picks: readonly string[], catalog: Catalog): ExerciseType[] {
+  const picked = pickedTypes(normalizePicks(picks, types, catalog), catalog)
+  return normalizeSelection(types).filter((t) => !picked.includes(t))
+}
+
+/** AC5: the picks the user's equipment allows, in screen order. */
+export function availablePicks(picks: readonly string[], equipment: readonly Equipment[], catalog: Catalog): string[] {
+  return pickOrder(catalog)
+    .filter((e) => picks.includes(e.slug) && canDo(e, equipment))
+    .map((e) => e.slug)
+}
+
+/**
+ * AC5, plan decision 5: the types the workouts use. A picked type whose picks
+ * the equipment doesn't allow is left out.
+ */
+export function workoutTypes(
+  selection: Selection,
+  equipment: readonly Equipment[],
+  catalog: Catalog,
+): ExerciseType[] {
+  const picks = normalizePicks(selection.picks, selection.types, catalog)
+  const picked = pickedTypes(picks, catalog)
+  const available = pickedTypes(availablePicks(picks, equipment, catalog), catalog)
+  return normalizeSelection(selection.types).filter((t) => !picked.includes(t) || available.includes(t))
+}
+
+/** AC4 on the available items (plan decision 5). */
+export function isValidWorkoutSelection(
+  selection: Selection,
+  equipment: readonly Equipment[],
+  catalog: Catalog,
+): boolean {
+  return isValidSelection(workoutTypes(selection, equipment, catalog))
+}
+
+/** AC3: "Automatic" checked clears the type's picks; unchecked leaves the type out. */
+export function setAutomatic(selection: Selection, type: ExerciseType, checked: boolean, catalog: Catalog): Selection {
+  const others = selection.picks.filter((slug) => !typeExercises(type, catalog).some((e) => e.slug === slug))
+  const types = checked ? [...selection.types, type] : selection.types.filter((t) => t !== type)
+  const normalized = normalizeSelection(types)
+  return { types: normalized, picks: normalizePicks(others, normalized, catalog) }
+}
+
+/** AC3: picking selects the type; unpicking its last exercise leaves it out. */
+export function setPick(selection: Selection, slug: string, checked: boolean, catalog: Catalog): Selection {
+  const exercise = catalog.exercises.find((e) => e.slug === slug)
+  if (!exercise) throw new Error(`No exercise with slug ${slug}`)
+  const type = typeOfExercise(exercise)
+  const picks = checked ? [...selection.picks, slug] : selection.picks.filter((s) => s !== slug)
+  const stillPicked = pickedTypes(picks, catalog).includes(type)
+  const types = checked || stillPicked ? [...selection.types, type] : selection.types.filter((t) => t !== type)
+  const normalized = normalizeSelection(types)
+  return { types: normalized, picks: normalizePicks(picks, normalized, catalog) }
+}
+
+/** The placement step that tests this exercise, if it is a placement exercise. */
+export function placementStepFor(slug: string): PlacementStep | null {
+  return PLACEMENT_STEPS.find((s) => s.exercise === slug)?.step ?? null
+}
+
+export interface SelectionSteps {
+  /** Placement tests, in test order. */
+  tests: PlacementStep[]
+  /** Exercise tests (slugs), in screen order. */
+  exerciseTests: string[]
+}
+
+/**
+ * AC7: the steps after the exercises screen. A placement test for an
+ * Automatic tested type whose chain has no level, or for a picked placement
+ * exercise never tested (`takenSteps`); then an exercise test for every other
+ * available pick never tested (`testedExercises`; plan decision 10).
+ * Onboarding passes no levels and nothing taken.
+ */
+export function selectionSteps(input: {
+  selection: Selection
+  equipment: readonly Equipment[]
+  levels: readonly { chain: string }[]
+  takenSteps: readonly PlacementStep[]
+  testedExercises: readonly string[]
+  catalog: Catalog
+}): SelectionSteps {
+  const automatic = automaticTypes(input.selection.types, input.selection.picks, input.catalog)
+  const available = availablePicks(
+    normalizePicks(input.selection.picks, input.selection.types, input.catalog),
+    input.equipment,
+    input.catalog,
+  )
+  const tests = PLACEMENT_STEPS.filter(
+    (s) =>
+      (automatic.includes(s.type) && !input.levels.some((l) => l.chain === s.chain)) ||
+      (available.includes(s.exercise) && !input.takenSteps.includes(s.step)),
+  ).map((s) => s.step)
+  const exerciseTests = available.filter(
+    (slug) => placementStepFor(slug) === null && !input.testedExercises.includes(slug),
+  )
+  return { tests, exerciseTests }
+}
+
+/**
+ * AC23: the retest's tests, in test order: Automatic tested types, plus a
+ * picked placement exercise's own test.
+ */
+export function retestTests(selection: Selection, catalog: Catalog): PlacementStep[] {
+  const automatic = automaticTypes(selection.types, selection.picks, catalog)
+  const picks = normalizePicks(selection.picks, selection.types, catalog)
+  return PLACEMENT_STEPS.filter((s) => automatic.includes(s.type) || picks.includes(s.exercise)).map((s) => s.step)
 }

@@ -2,7 +2,7 @@
 // Rules: SPEC.md "User flow" step 2 and the header of supabase/seed.sql.
 
 import type { Catalog, PlacementRule, PlacementTest, ProgramLevel } from '../data/catalog/types'
-import { ALL_TYPES, programSlots, type ExerciseType } from './exerciseTypes'
+import { ALL_TYPES, pickedTypes, programSlots, typeOfSlot, type ExerciseType } from './exerciseTypes'
 
 /** One placement test's results. null: that test wasn't taken (exercise types spec AC3). */
 export interface PlacementResults {
@@ -81,15 +81,26 @@ export function assignProgram(
   results: PlacementResults,
   catalog: Catalog,
   types: readonly ExerciseType[] = ALL_TYPES,
+  /**
+   * The picks (choose individual exercises plan, decision 2): a picked type's
+   * chain gets a level only from its placement test, when taken.
+   */
+  picks: readonly string[] = [],
 ): Assignment {
   const level = programLevelFor(results)
   const program = catalog.programs.find((p) => p.level === level)
   if (!program) throw new Error(`No program for level ${level}`)
 
+  const picked = pickedTypes(picks, catalog)
   const chainLevels: ChainLevel[] = []
   for (const slot of programSlots(program.slug, types, catalog)) {
     if (chainLevels.some((c) => c.chain === slot.chain)) continue
     const fromRule = placementLevel(slot.chain, results, catalog.placementRules)
+    const type = typeOfSlot(slot)
+    if (type !== null && picked.includes(type)) {
+      if (fromRule !== null) chainLevels.push({ chain: slot.chain, level: fromRule })
+      continue
+    }
     chainLevels.push({ chain: slot.chain, level: fromRule ?? slot.defaultLevel })
   }
   return { programSlug: program.slug, chainLevels }

@@ -114,12 +114,19 @@ export const en = {
   },
   exerciseTypesScreen: {
     onboardingTitle: 'Choose your exercises',
-    onboardingLine: 'Your workouts include only the types you pick. You can change this later.',
+    onboardingLine: 'Your workouts include only the exercises you pick. You can change this later.',
     settingsTitle: 'Your exercises',
-    settingsLine: 'Your workouts include only the types you pick. Changes apply from your next workout.',
-    invalid: 'Choose at least one exercise type besides Finishers.',
+    settingsLine: 'Your workouts include only the exercises you pick. Changes apply from your next workout.',
+    invalid: 'Choose at least one exercise besides Finishers.',
+    automatic: 'Automatic',
+    needsBar: 'Needs a pull-up bar',
     equipmentHeading: 'Equipment',
     equipmentLine: 'Check what you have at home.',
+  },
+  exerciseTest: {
+    repsText: "Do as many reps as you can in one set. Stop when your form breaks. If you can't do one, leave it at 0.",
+    secondsText: 'Hold as long as you can with good form. Tap Stop when your form breaks.',
+    weakerSide: 'Test your weaker side.',
   },
   placement: {
     submit: { seeMyProgram: 'See my program', seeMyResults: 'See my results', save: 'Save' },
@@ -151,6 +158,8 @@ export const en = {
     pushUps: (n: number) => `Push-ups: ${n}`,
     squats: (n: number) => `Squats in 60 s: ${n}`,
     plank: (n: number) => `Plank: ${n} s`,
+    /** "Knee Push-up: 20 reps" (choose individual exercises spec AC11). */
+    exerciseTest: (exercise: string, amount: string) => `${exercise}: ${amount}`,
     rotation: (a: string, b: string) =>
       `You alternate the two workouts: ${a}, ${b}, ${a} one week, then ${b}, ${a}, ${b} the next.`,
   },
@@ -198,6 +207,7 @@ export const en = {
     skipTitle: 'Skip this exercise?',
     skipConfirm: 'Skip exercise',
     easiest: 'This is the easiest variant.',
+    pickedSkipLine: 'Next time it starts lighter.',
     endTitle: 'End workout?',
     keepGoing: 'Keep going',
     setsSaved: "Sets you've logged are saved.",

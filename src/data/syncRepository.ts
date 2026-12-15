@@ -6,6 +6,7 @@ import {
   LANGUAGE_ROW_KEY,
   SELECTION_ROW_KEY,
   untrackedDb,
+  type ExerciseTestResultRow,
   type OutboxEntry,
   type PlacementResultRow,
   type PlainFitDb,
@@ -35,8 +36,11 @@ export interface SyncRowByTable {
   userExerciseTypes: Pick<UserExerciseTypesRow, 'types'> & {
     equipment: Equipment[]
     equipmentChangedAt: string | null
+    /** The picked exercises, always sent (choose individual exercises spec AC25). */
+    picks: string[]
   }
   userLanguage: Pick<UserLanguageRow, 'language'>
+  exerciseTestResults: ExerciseTestResultRow
 }
 
 /**
@@ -74,6 +78,7 @@ const syncTables = (d: PlainFitDb) => [
   // Every synced table must be here: clearAccountData and applyRemote open
   // their transactions over this list (Hebrew language support plan).
   d.userLanguage,
+  d.exerciseTestResults,
 ]
 
 export async function getSyncState(database: PlainFitDb = untrackedDb): Promise<SyncStateRow> {
@@ -124,6 +129,9 @@ export async function getPendingChanges(
         case 'sets':
           records.push({ table: entry.table, key, modifiedAt, row: (await database.sets.get(key)) ?? null })
           break
+        case 'exerciseTestResults':
+          records.push({ table: entry.table, key, modifiedAt, row: (await database.exerciseTestResults.get(key)) ?? null })
+          break
       }
     }
     const program = await database.userPrograms.toCollection().first()
@@ -140,6 +148,7 @@ export async function getPendingChanges(
           types: selection.types,
           equipment: normalizeEquipment(selection.equipment ?? []),
           equipmentChangedAt: selection.equipmentChangedAt ?? null,
+          picks: selection.picks ?? [],
         },
       })
     }
@@ -217,13 +226,15 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
       types: record.row.types,
       equipment: record.row.equipment,
       equipmentChangedAt: record.row.equipmentChangedAt,
+      picks: record.row.picks,
     }
-    // A row saved before the bar has no equipment fields: compare it as none.
+    // A row saved before the bar (or before picks) lacks those fields: compare it as none.
     const current: UserExerciseTypesRow | null = existing
       ? {
           ...existing,
           equipment: normalizeEquipment(existing.equipment ?? []),
           equipmentChangedAt: existing.equipmentChangedAt ?? null,
+          picks: existing.picks ?? [],
         }
       : null
     if (sameRow(current, next)) return false
@@ -265,6 +276,10 @@ async function applyRecord(database: PlainFitDb, record: SyncRecord): Promise<bo
     case 'sets':
       if (record.row) await database.sets.put(record.row)
       else await database.sets.delete(record.key)
+      break
+    case 'exerciseTestResults':
+      if (record.row) await database.exerciseTestResults.put(record.row)
+      else await database.exerciseTestResults.delete(record.key)
       break
   }
   return true
@@ -344,13 +359,15 @@ export async function getActiveSessions(
 
 /**
  * Whether the device holds training data that a sign-in would merge into the
- * account (email link spec AC15): a program, a placement test or a workout.
+ * account (email link spec AC15): a program, a placement test, a workout or
+ * an exercise test.
  */
 export async function hasLocalData(database: PlainFitDb = untrackedDb): Promise<boolean> {
   const counts = await Promise.all([
     database.userPrograms.count(),
     database.placementResults.count(),
     database.workoutSessions.count(),
+    database.exerciseTestResults.count(),
   ])
   return counts.some((count) => count > 0)
 }

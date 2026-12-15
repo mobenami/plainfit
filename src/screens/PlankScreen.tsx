@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { useOnboardingDraft } from '../app/useOnboardingDraft'
 import { Button } from '../components/Button'
 import { ExerciseDemo } from '../components/ExerciseDemo'
@@ -14,13 +14,13 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import styles from './Onboarding.module.css'
 import { PlacementAlerts } from './placement/PlacementAlerts'
 import { PLACEMENT_FORM_ID, PlacementForm } from './placement/PlacementForm'
-import { earlierSteps, previousStepPath } from './placement/steps'
+import { earlierSteps, nextStepPath, previousStepPath } from './placement/steps'
 import type { PlacementStepProps } from './placement/types'
 import { usePlacementSubmit } from './placement/usePlacementSubmit'
 
 const STEP = 'plank'
 
-/** Plank is always the last test, so it always submits. */
+/** The last placement test: it submits, unless an exercise test follows (choose individual exercises spec AC7). */
 export function PlankScreen({
   basePath = '/onboarding',
   submitLabel = 'seeMyProgram',
@@ -28,19 +28,23 @@ export function PlankScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, setDraft, types, equipment, tests, picks, exerciseTests, steps, firstBackTo } = useOnboardingDraft()
+  const navigate = useNavigate()
   const stopwatch = useStopwatch()
-  const [seconds, setSeconds] = useState(0)
+  const [seconds, setSeconds] = useState(draft.plankSec ?? 0)
   const submit = usePlacementSubmit()
   useWakeLock(stopwatch.status === 'running')
   const cue = exerciseBySlug('plank', shown).cues
 
   // Exercise types spec AC6: this visit runs the plank test, and earlier answers are in.
-  const missingEarlier = earlierSteps(tests, STEP).some(
+  const missingEarlier = earlierSteps(steps, STEP).some(
     (s) => (s === 'push-ups' && draft.pushUps === undefined) || (s === 'squats' && draft.squats === undefined),
   )
   if (!tests.includes(STEP) || missingEarlier) return <Navigate to={basePath} replace />
 
+  const next = nextStepPath(basePath, steps, STEP)
+  // Coming back from a later step: show the time already given.
+  const stopped = stopwatch.status === 'stopped' || (stopwatch.status === 'idle' && draft.plankSec !== undefined)
   const stop = () => setSeconds(stopwatch.stop())
   const restart = () => {
     submit.dismiss()
@@ -50,15 +54,26 @@ export function PlankScreen({
   let actions
   if (stopwatch.status === 'running') {
     actions = <Button onClick={stop}>{t.common.stop}</Button>
-  } else if (stopwatch.status === 'stopped') {
+  } else if (stopped) {
     actions = (
       <>
         <Button variant="secondary" onClick={restart} busy={submit.saving}>
           {t.common.restart}
         </Button>
-        <Button type="submit" form={PLACEMENT_FORM_ID} busy={submit.saving}>
-          {submit.failed ? t.common.tryAgain : t.placement.submit[submitLabel]}
-        </Button>
+        {next ? (
+          <Button
+            onClick={() => {
+              setDraft({ plankSec: seconds })
+              navigate(next)
+            }}
+          >
+            {t.common.next}
+          </Button>
+        ) : (
+          <Button type="submit" form={PLACEMENT_FORM_ID} busy={submit.saving}>
+            {submit.failed ? t.common.tryAgain : t.placement.submit[submitLabel]}
+          </Button>
+        )}
       </>
     )
   } else {
@@ -67,22 +82,27 @@ export function PlankScreen({
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title={t.placement.plankTitle} backTo={previousStepPath(basePath, tests, STEP, firstBackTo)} />
+      <ScreenHeader title={t.placement.plankTitle} backTo={previousStepPath(basePath, steps, STEP, firstBackTo)} />
       <p className={styles.text}>{t.placement.plankText}</p>
       {cue && <p className={styles.cue}>{cue}</p>}
       <ExerciseDemo slug="plank" />
       {stopwatch.status !== 'idle' && <Timer label={t.common.timeHeld} seconds={stopwatch.elapsedSec} />}
-      {stopwatch.status === 'stopped' && (
-        <PlacementForm
-          types={types}
-          equipment={equipment}
-          tests={tests}
-          values={{ pushUps: draft.pushUps, squats: draft.squats, plankSec: seconds }}
-          onSubmit={submit.onSubmit}
-        >
+      {stopped &&
+        (next ? (
           <Stepper label={t.placement.secondsHeld} value={seconds} onChange={setSeconds} />
-        </PlacementForm>
-      )}
+        ) : (
+          <PlacementForm
+            types={types}
+            equipment={equipment}
+            tests={tests}
+            picks={picks}
+            exerciseTests={exerciseTests}
+            values={{ pushUps: draft.pushUps, squats: draft.squats, plankSec: seconds }}
+            onSubmit={submit.onSubmit}
+          >
+            <Stepper label={t.placement.secondsHeld} value={seconds} onChange={setSeconds} />
+          </PlacementForm>
+        ))}
       <PlacementAlerts failed={submit.failed} blocked={submit.blocked} saveErrorMessage={t.placement.saveError[saveError]} />
     </Screen>
   )

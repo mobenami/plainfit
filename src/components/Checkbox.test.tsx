@@ -21,4 +21,22 @@ describe('Checkbox', () => {
     await userEvent.setup().click(screen.getByText('Pull'))
     expect(onChange).toHaveBeenCalledWith(true)
   })
+
+  // Choose individual exercises spec AC1, AC5.
+  it('shows a leading thumbnail outside the name, and a disabled box described by its hint', async () => {
+    const onChange = vi.fn()
+    render(
+      <Checkbox label="Pull-up" checked={false} onChange={onChange} leading={<img alt="" src="x.svg" />} disabled hint="Needs a pull-up bar" />,
+    )
+    const box = screen.getByRole('checkbox', { name: 'Pull-up' })
+    expect(box).toBeDisabled()
+    expect(box).toHaveAccessibleDescription('Needs a pull-up bar')
+    await userEvent.setup().click(screen.getByText('Pull-up'))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('has no description without a hint', () => {
+    render(<Checkbox label="Superman" checked onChange={vi.fn()} />)
+    expect(screen.getByRole('checkbox', { name: 'Superman' })).not.toHaveAccessibleDescription()
+  })
 })

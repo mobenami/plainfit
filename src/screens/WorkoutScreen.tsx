@@ -3,7 +3,7 @@ import { useFetcher, useLoaderData } from 'react-router'
 import type { WorkoutActionData, WorkoutData, WorkoutIntent } from '../app/workoutRoute'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { catalog, exerciseAt, exerciseBySlug } from '../data/catalog'
-import { slotFor } from '../domain/exerciseTypes'
+import { isPickedPosition, slotFor } from '../domain/exerciseTypes'
 import { useCatalog, useFormats, useT } from '../hooks/useLanguage'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playTone, unlockAudio, vibrate } from '../platform/feedback'
@@ -129,7 +129,9 @@ export function WorkoutScreen() {
     const exercise = exerciseBySlug(entry.exerciseSlug, shown)
     const last = isLast(entry.position)
     const lastSetOfSlot = step.setNumber === entry.sets
-    const easier = exercise.level > 1 ? exerciseAt(exercise.chain, exercise.level - 1, shown) : null
+    // A picked exercise never switches: "Too hard / pain" skips it (choose individual exercises spec AC19).
+    const picked = isPickedPosition(entry.position)
+    const easier = !picked && exercise.level > 1 ? exerciseAt(exercise.chain, exercise.level - 1, shown) : null
     return (
       <>
         <SetStep
@@ -185,7 +187,7 @@ export function WorkoutScreen() {
             }
           >
             <p>{t.workout.painNote}</p>
-            <p>{t.workout.easiest}</p>
+            <p>{picked ? t.workout.pickedSkipLine : t.workout.easiest}</p>
           </ConfirmDialog>
         )}
         {dialog === 'end' && (

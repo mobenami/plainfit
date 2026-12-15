@@ -4,7 +4,7 @@ import { catalogFor } from '../i18n/catalog'
 import { formatsFor } from '../i18n/formats'
 import { ALL_TYPES } from './exerciseTypes'
 import { assignProgram } from './placement'
-import { dayExercises, dayLabel } from './program'
+import { dayExercises, dayLabel, estimatedMinutes } from './program'
 
 const en = formatsFor('en')
 
@@ -110,5 +110,34 @@ describe('dayExercises with equipment (pull-up bar spec AC12)', () => {
 
   it('shows Negative Pull-up for stored level 7 with the bar', () => {
     expect(pullOf(['pull_up_bar'])).toEqual([['negative_pull_up'], ['negative_pull_up']])
+  })
+})
+
+// Choose individual exercises spec AC12, AC15.
+describe('dayExercises with picks (AC12)', () => {
+  it('shows each picked exercise itself, and lists the picks of each day', () => {
+    const { programSlug, chainLevels } = assignProgram({ pushUpsMax: 14, squats60s: 30, plankSec: 45 }, catalog)
+    const [a, b] = dayExercises(programSlug, chainLevels, catalog, en, ALL_TYPES, [], ['knee_push_up', 'diamond_push_up'])
+    expect(a?.exercises.slice(0, 2).map((e) => e.name)).toEqual(['Knee Push-up', 'Diamond Push-up'])
+    expect(a?.pickedSlugs).toEqual(['knee_push_up', 'diamond_push_up'])
+    expect(b?.pickedSlugs).toEqual([])
+  })
+})
+
+describe('estimatedMinutes (AC15)', () => {
+  const intermediate = catalog.programs.find((p) => p.slug === 'intermediate_3x')
+  if (!intermediate) throw new Error('test program missing')
+  it.each([
+    [6, 30],
+    [7, 35],
+    [5, 25],
+    [1, 5],
+    [0, 5],
+  ])('Intermediate A with %i exercises → about %i min', (count, minutes) => {
+    expect(estimatedMinutes(intermediate, 'A', count, catalog)).toBe(minutes)
+  })
+
+  it('throws for a day the program lacks', () => {
+    expect(() => estimatedMinutes(intermediate, 'Z', 3, catalog)).toThrow()
   })
 })

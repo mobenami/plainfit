@@ -60,6 +60,20 @@ export interface UserExerciseTypesRow {
   equipment?: Equipment[]
   /** When `equipment` last changed, or null/missing if never (AC13). Not indexed. */
   equipmentChangedAt?: string | null
+  /**
+   * The picked exercise slugs (choose individual exercises spec). Missing: none,
+   * so every selected type is Automatic. Not indexed.
+   */
+  picks?: string[]
+}
+
+/** One max test of a picked exercise (choose individual exercises spec AC8): the raw result. */
+export interface ExerciseTestResultRow {
+  id: string
+  exerciseSlug: string
+  /** Reps or seconds; per side for a per-side exercise (the weaker side). */
+  result: number
+  takenAt: string
 }
 
 export interface UserChainLevelRow {
@@ -145,6 +159,7 @@ export class PlainFitDb extends Dexie {
   userPrograms!: EntityTable<UserProgramRow, 'id'>
   userChainLevels!: EntityTable<UserChainLevelRow, 'chain'>
   userExerciseTypes!: EntityTable<UserExerciseTypesRow, 'key'>
+  exerciseTestResults!: EntityTable<ExerciseTestResultRow, 'id'>
   userLanguage!: EntityTable<UserLanguageRow, 'key'>
   workoutSessions!: EntityTable<WorkoutSessionRow, 'id'>
   sets!: EntityTable<SetRow, 'id'>
@@ -212,6 +227,14 @@ export class PlainFitDb extends Dexie {
       .stores({ userLanguage: 'key' })
       .upgrade(() => {
         // Nothing to migrate: version 5 only adds an empty table.
+      })
+    // Choose individual exercises: the picked exercises' max tests, synced.
+    // Nothing to migrate: the store starts empty, and a selection row without
+    // `picks` means none. Roll back with a later version that sets the store to null.
+    this.version(6)
+      .stores({ exerciseTestResults: 'id, exerciseSlug, takenAt' })
+      .upgrade(() => {
+        // Nothing to migrate: version 6 only adds an empty table.
       })
   }
 }

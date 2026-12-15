@@ -53,9 +53,20 @@ export function newVariantSlugs(input: {
   exercises: Exercise[]
   startingLevels: ChainLevel[]
   loggedSlugs: ReadonlySet<string>
+  /**
+   * Picked exercises (choose individual exercises plan, decision 4): "New"
+   * while never logged, once the user has trained (`hasTrained`), so the
+   * exercises picked before the first workout aren't tagged.
+   */
+  pickedSlugs?: readonly string[]
+  hasTrained?: boolean
 }): Set<string> {
   const tagged = new Set<string>()
   for (const exercise of input.exercises) {
+    if (input.pickedSlugs?.includes(exercise.slug)) {
+      if (input.hasTrained && !input.loggedSlugs.has(exercise.slug)) tagged.add(exercise.slug)
+      continue
+    }
     const start = input.startingLevels.find((c) => c.chain === exercise.chain)
     if (start?.level === exercise.level) continue
     if (input.loggedSlugs.has(exercise.slug)) continue

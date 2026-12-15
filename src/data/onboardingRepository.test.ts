@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { catalog } from './catalog'
 import { PlainFitDb } from './db'
-import { getSavedProgram, saveOnboarding } from './onboardingRepository'
+import { getOnboardingExerciseTests, getSavedProgram, saveOnboarding } from './onboardingRepository'
 import { ALL_TYPES } from '../domain/exerciseTypes'
 import { assignProgram } from '../domain/placement'
 
@@ -129,7 +129,7 @@ describe('onboardingRepository with exercise types (exercise types spec AC8, AC2
     await saveOnboarding({ results, assignment: assignProgram(results, catalog, ['pull']), now, types: ['pull'] }, database)
     await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now }, database)
     expect(await database.userExerciseTypes.toArray()).toEqual([
-      { key: 'selection', types: ALL_TYPES, equipment: [], equipmentChangedAt: null },
+      { key: 'selection', types: ALL_TYPES, equipment: [], equipmentChangedAt: null, picks: [] },
     ])
   })
 })
@@ -142,7 +142,7 @@ describe('onboardingRepository with a pull-up bar (pull-up bar spec AC6)', () =>
       database,
     )
     expect(await database.userExerciseTypes.toArray()).toEqual([
-      { key: 'selection', types: ALL_TYPES, equipment: ['pull_up_bar'], equipmentChangedAt: now.toISOString() },
+      { key: 'selection', types: ALL_TYPES, equipment: ['pull_up_bar'], equipmentChangedAt: now.toISOString(), picks: [] },
     ])
     expect((await getSavedProgram(database))?.equipment).toEqual(['pull_up_bar'])
   })
@@ -152,5 +152,95 @@ describe('onboardingRepository with a pull-up bar (pull-up bar spec AC6)', () =>
     await saveOnboarding({ results: beginner, assignment: assignProgram(beginner, catalog), now, equipment: [] }, database)
     expect(await database.userExerciseTypes.count()).toBe(0)
     expect((await getSavedProgram(database))?.equipment).toEqual([])
+  })
+})
+
+// Choose individual exercises spec AC7, AC8, AC11.
+describe('onboardingRepository with picks', () => {
+  const NONE = { pushUpsMax: null, squats60s: null, plankSec: null }
+
+  it('writes the picks and each exercise test with the placement time; reads them back in screen order', async () => {
+    const database = freshDb()
+    const picks = ['superman', 'knee_push_up']
+    await saveOnboarding(
+      {
+        results: NONE,
+        assignment: assignProgram(NONE, catalog, ['push', 'pull'], picks),
+        now,
+        types: ['push', 'pull'],
+        picks,
+        exerciseResults: { superman: 0, knee_push_up: 20 },
+      },
+      database,
+    )
+    expect((await database.userExerciseTypes.get('selection'))?.picks).toEqual(['knee_push_up', 'superman'])
+    expect((await getSavedProgram(database))?.picks).toEqual(['knee_push_up', 'superman'])
+    expect((await getOnboardingExerciseTests(database)).map((r) => [r.exerciseSlug, r.result, r.takenAt])).toEqual([
+      ['knee_push_up', 20, now.toISOString()],
+      ['superman', 0, now.toISOString()],
+    ])
+  })
+
+  it('refuses a selection that is only a bar pick without the bar, writing nothing', async () => {
+    const database = freshDb()
+    await expect(
+      saveOnboarding(
+        { results: NONE, assignment: assignProgram(NONE, catalog, ['pull'], ['pull_up']), now, types: ['pull'], picks: ['pull_up'] },
+        database,
+      ),
+    ).rejects.toThrow()
+    expect(await database.userPrograms.count()).toBe(0)
+    expect(await database.exerciseTestResults.count()).toBe(0)
+  })
+
+  it.each([
+    ['a needed result missing', {}],
+    ['a result for an exercise that was not picked', { knee_push_up: 20, superman: 0 }],
+    ['a result for a slug outside the catalog', { knee_push_up: 20, not_an_exercise: 5 }],
+  ])('refuses %s, writing nothing', async (_name, exerciseResults) => {
+    const database = freshDb()
+    const picks = ['knee_push_up']
+    await expect(
+      saveOnboarding(
+        {
+          results: NONE,
+          assignment: assignProgram(NONE, catalog, ['push', 'pull'], picks),
+          now,
+          types: ['push', 'pull'],
+          picks,
+          exerciseResults,
+        },
+        database,
+      ),
+    ).rejects.toThrow()
+    expect(await database.userPrograms.count()).toBe(0)
+    expect(await database.exerciseTestResults.count()).toBe(0)
+  })
+
+  it('AC24: picks and exercise tests survive closing and reopening the database', async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const first = freshDb(name)
+    const picks = ['knee_push_up']
+    await saveOnboarding(
+      {
+        results: NONE,
+        assignment: assignProgram(NONE, catalog, ['push', 'pull'], picks),
+        now,
+        types: ['push', 'pull'],
+        picks,
+        exerciseResults: { knee_push_up: 20 },
+      },
+      first,
+    )
+    first.close()
+    const reopened = freshDb(name)
+    expect((await getSavedProgram(reopened))?.picks).toEqual(['knee_push_up'])
+    expect((await getOnboardingExerciseTests(reopened)).map((r) => [r.exerciseSlug, r.result])).toEqual([
+      ['knee_push_up', 20],
+    ])
+  })
+
+  it('reads no exercise tests without a program', async () => {
+    expect(await getOnboardingExerciseTests(freshDb())).toEqual([])
   })
 })

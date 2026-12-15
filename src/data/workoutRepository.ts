@@ -5,6 +5,7 @@ import { catalog, exerciseAt, exerciseBySlug } from './catalog'
 import type { PlacementTest } from './catalog/types'
 import {
   db as defaultDb,
+  type ExerciseTestResultRow,
   type PlacementResultRow,
   type PlainFitDb,
   type SetRow,
@@ -17,11 +18,21 @@ import {
   isDeloadWeek,
   planSession,
   programWeek,
+  type LastPickedSession,
   type LastSlotSession,
+  type PlanInput,
 } from '../domain/progression'
-import { adaptedDaySlots, slotFor } from '../domain/exerciseTypes'
+import {
+  adaptedDaySlots,
+  availablePicks,
+  isPickedPosition,
+  pickedExerciseAt,
+  PLACEMENT_STEPS,
+  slotFor,
+  workoutTypes,
+} from '../domain/exerciseTypes'
 import { placementLevel } from '../domain/placement'
-import { equipmentIn, selectionIn } from './exerciseTypesRepository'
+import { equipmentIn, fullSelectionIn, RESULT_FOR_STEP } from './exerciseTypesRepository'
 import { availableTopLevel, historySince, shownExercise } from '../domain/equipment'
 import { currentStep, nextDayCode, type LevelChange, type Rating } from '../domain/workout'
 
@@ -99,6 +110,54 @@ function lastSlotSession(
   return null
 }
 
+/**
+ * A picked slot's last session (choose individual exercises spec AC16, AC19):
+ * same program, day and position (the position names the exercise), with no
+ * level cutoff. A "Too hard / pain" skip counts as that session, whatever was
+ * logged before it.
+ */
+function lastPickedSession(
+  ended: WorkoutSessionRow[],
+  setsBySession: Map<string, SetRow[]>,
+  position: number,
+): LastPickedSession | null {
+  for (const session of ended) {
+    const entry = session.plan.find((e) => e.position === position)
+    if (!entry) continue
+    if (session.skipped.includes(position)) {
+      return { target: entry.target, results: [], rating: null, skipped: true }
+    }
+    const sets = (setsBySession.get(session.id) ?? [])
+      .filter((s) => s.slotPosition === position)
+      .toSorted((a, b) => a.setNumber - b.setNumber)
+    const first = sets[0]
+    if (!first) continue
+    return { target: first.target, results: sets.map((s) => s.result), rating: first.rating, skipped: false }
+  }
+  return null
+}
+
+/**
+ * AC17: the latest test of a picked exercise. A placement exercise uses its
+ * placement test (any test row, newest first); any other its exercise test.
+ */
+function testValueFor(
+  slug: string,
+  placements: PlacementResultRow[],
+  exerciseTests: ExerciseTestResultRow[],
+): number | null {
+  const step = PLACEMENT_STEPS.find((s) => s.exercise === slug)
+  if (step) {
+    const field = RESULT_FOR_STEP[step.step]
+    const row = placements.filter((p) => p[field] !== null).toSorted((a, b) => b.takenAt.localeCompare(a.takenAt))[0]
+    return row?.[field] ?? null
+  }
+  const row = exerciseTests
+    .filter((t) => t.exerciseSlug === slug)
+    .toSorted((a, b) => b.takenAt.localeCompare(a.takenAt))[0]
+  return row?.result ?? null
+}
+
 function planIndex(plan: WorkoutSessionRow['plan'], position: number): number {
   return plan.findIndex((e) => e.position === position)
 }
@@ -142,6 +201,7 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
       database.workoutSessions,
       database.sets,
       database.userExerciseTypes,
+      database.exerciseTestResults,
     ],
     async () => {
       const existing = await activeSession(database)
@@ -162,11 +222,26 @@ export async function startSession(now: Date, database: PlainFitDb = defaultDb):
         setsBySession.set(set.sessionId, [...(setsBySession.get(set.sessionId) ?? []), set])
       }
 
-      // The day as adapted to the selection, in workout order (exercise types spec AC13).
-      const types = await selectionIn(database)
+      // The day as adapted to the selection, in workout order (exercise types spec AC13),
+      // with a slot per available pick (choose individual exercises spec AC12).
+      const selection = await fullSelectionIn(database)
       // The exercise each slot shows with the user's equipment (pull-up bar spec AC12).
       const { equipment, equipmentChangedAt } = await equipmentIn(database)
-      const slots = adaptedDaySlots(program.programSlug, program.nextDayCode, types, catalog).map((slot) => {
+      const exerciseTests = await database.exerciseTestResults.toArray()
+      const types = workoutTypes(selection, equipment, catalog)
+      const picks = availablePicks(selection.picks, equipment, catalog)
+      const slots = adaptedDaySlots(program.programSlug, program.nextDayCode, types, catalog, picks).map((slot): PlanInput => {
+        if (isPickedPosition(slot.position)) {
+          const exerciseSlug = pickedExerciseAt(slot.position, catalog).slug
+          return {
+            slot,
+            picked: {
+              exerciseSlug,
+              testValue: testValueFor(exerciseSlug, placements, exerciseTests),
+              last: lastPickedSession(sameDay, setsBySession, slot.position),
+            },
+          }
+        }
         const levelRow = levels.find((l) => l.chain === slot.chain)
         if (!levelRow) throw new Error(`No level for chain ${slot.chain}`)
         const exercise = shownExercise(catalog, slot.chain, levelRow.level, equipment)
@@ -307,6 +382,8 @@ export async function switchToEasier(
       const session = await requireActive(database, input.sessionId)
       const entry = session.plan.find((e) => e.position === input.position)
       if (!entry) throw new Error(`No plan entry at position ${input.position}`)
+      // A picked exercise never switches or changes a level (choose individual exercises spec AC19).
+      if (isPickedPosition(input.position)) throw new Error('A picked exercise has no easier variant')
       if (entry.exerciseSlug !== input.fromSlug) return
       const current = exerciseBySlug(entry.exerciseSlug)
       if (current.level <= 1) throw new Error('Already at the easiest variant')
@@ -375,7 +452,9 @@ export async function endSession(
       if (session.status === 'ended') return 'ended'
       const sets = await database.sets.where('sessionId').equals(session.id).toArray()
       if (sets.length === 0) {
-        if (session.levelChanges.length === 0) {
+        // A picked skip is kept like a too-hard switch, so the next session
+        // starts lighter (choose individual exercises plan, decision 3).
+        if (session.levelChanges.length === 0 && !session.skipped.some(isPickedPosition)) {
           await database.workoutSessions.delete(session.id)
           return 'deleted'
         }
