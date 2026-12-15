@@ -119,17 +119,20 @@ Built (language): the Supabase migration `*_user_languages.sql` adds `user_langu
 
 Built (pull-up bar): the Supabase migration `*_pull_up_bar.sql` adds `user_exercise_types.equipment` (text array of known ids, default empty) and `equipment_changed_at`, plus the catalog column `exercises.equipment`. No Dexie version: the selection row gains optional, unindexed `equipment` and `equipmentChangedAt`. Workout plan entries gain an optional `topLevel` (jsonb, no migration). See [exercise types](flows/exercise-types.md).
 
+Built (choose individual exercises): the Supabase migration `*_choose_exercises.sql` adds `user_exercise_types.picks` (text array of catalog slugs, checked by the `check_exercise_picks` trigger) and the table `exercise_test_results`, with the same sync columns, triggers, owner-only RLS and grants as the other user tables. Dexie version 6 adds `exerciseTestResults`; the selection row gains an optional, unindexed `picks`. Picked slots use plan positions 1000+, so no plan field changes. See [exercise types](flows/exercise-types.md).
+
 | Table | Purpose | Key columns |
 |---|---|---|
 | `placement_results` | One placement test (onboarding, retest, or a test for a type added later) | `id`, `user_id`, `push_ups_max`, `squats_60s`, `plank_sec` (each null for a test not taken), `taken_at`, `retest` (null for onboarding; for a retest: previous results, from and to program, raised chains with old and new level), `added_type` |
 | `user_programs` | The user's assigned program, one per user | `user_id` (PK), `program_slug`, `started_at`, `next_day_code`, `retest_dismissed_at` |
-| `user_exercise_types` | The selected exercise types and equipment, one per user (no row = all types, no equipment) | `user_id` (PK), `types` (text array of known type ids), `equipment` (text array of known equipment ids), `equipment_changed_at` |
+| `user_exercise_types` | The selected exercise types, picked exercises and equipment, one per user (no row = all types Automatic, no equipment) | `user_id` (PK), `types` (text array of known type ids), `picks` (text array of catalog exercise slugs), `equipment` (text array of known equipment ids), `equipment_changed_at` |
+| `exercise_test_results` | One max test of a picked exercise | `id`, `user_id`, `exercise_slug`, `result` (reps or seconds, per side for per-side exercises), `taken_at` |
 | `user_languages` | The user's language choice, one per user (no row = never chosen) | `user_id` (PK), `language` (`en` or `he`) |
 | `user_chain_levels` | Current level per chain | `user_id` + `chain` (PK), `level`, `level_updated_at` (local `updatedAt`, read by progression) |
 | `workout_sessions` | One workout | `id`, `user_id`, `program_slug`, `day_code`, `status` (active, ended), `started_at`, `ended_at`, `plan` (per slot: position, chain, exercise_slug, base_sets, sets, target, top_level (the chain's top with the user's equipment; optional); fixed at start), `skipped` (slot positions), `level_changes` (too-hard switches and end-of-session changes) |
 | `sets` | One logged set: the raw result | `id`, `session_id`, `slot_position`, `exercise_slug`, `set_number`, `target`, `result` (reps or seconds), `rating` (easy, good, hard), `created_at` |
 
-Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. Catalog slots use positions 1–8. A slot added to an emptied day uses `100 + its type's index`, so it can be rebuilt from its position alone. A plan's array order is the workout order. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
+Targets are never stored as truth. The next target is computed from `sets` history by `src/domain/`. A slot is identified by the session's `program_slug` and `day_code` plus the set's `slot_position`. Catalog slots use positions 1–8. A slot added to an emptied day uses `100 + its type's index`, and a picked exercise's slot uses `1000 + chain index × 10 + level`, so both can be rebuilt from their position alone. A plan's array order is the workout order. A session's `plan` records what it prescribed (so a resume keeps the same targets, and the extra-set count carries over); progression reads `plan`, `skipped` and `level_changes`, so sync carries them.
 
 ## Local-first data flow (built)
 ```
