@@ -215,3 +215,51 @@ describe('saveRetest refuses results that do not match the selection (exercise t
   })
 })
 
+
+// Choose individual exercises spec AC23, plan decision 11.
+describe('saveRetest with picks', () => {
+  it('Push picked as Push-up: takes the push-ups test, saves it, and leaves the push level alone', async () => {
+    const database = freshDb()
+    const first = { pushUpsMax: 3, squats60s: null, plankSec: 25 }
+    const types: ExerciseType[] = ['push', 'plank']
+    const picks = ['push_up']
+    await saveOnboarding(
+      { results: first, assignment: assignProgram(first, catalog, types, picks), now: assigned, types, picks },
+      database,
+    )
+    const pushBefore = await database.userChainLevels.get('push')
+    expect(pushBefore).toBeDefined()
+    const now = day(12, 30)
+    await saveRetest({ results: { pushUpsMax: 30, squats60s: null, plankSec: 35 }, now }, database)
+
+    const latest = await database.placementResults.orderBy('takenAt').last()
+    expect(latest).toMatchObject({ pushUpsMax: 30, squats60s: null, plankSec: 35, takenAt: now.toISOString() })
+    expect(latest?.retest?.raised.some((r) => r.chain === 'push')).toBe(false)
+    expect(await database.userChainLevels.get('push')).toEqual(pushBefore)
+  })
+
+  it('Push picked as Knee Push-up: a form with push-ups is refused and nothing is written', async () => {
+    const database = freshDb()
+    const first = { pushUpsMax: null, squats60s: null, plankSec: 25 }
+    const types: ExerciseType[] = ['push', 'plank']
+    const picks = ['knee_push_up']
+    await saveOnboarding(
+      {
+        results: first,
+        assignment: assignProgram(first, catalog, types, picks),
+        now: assigned,
+        types,
+        picks,
+        exerciseResults: { knee_push_up: 20 },
+      },
+      database,
+    )
+    const rows = await database.placementResults.count()
+    const levels = await database.userChainLevels.toArray()
+    await expect(
+      saveRetest({ results: { pushUpsMax: 14, squats60s: null, plankSec: 35 }, now: day(12, 30) }, database),
+    ).rejects.toBeInstanceOf(StaleSelectionError)
+    expect(await database.placementResults.count()).toBe(rows)
+    expect(await database.userChainLevels.toArray()).toEqual(levels)
+  })
+})

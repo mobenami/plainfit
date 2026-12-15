@@ -61,6 +61,15 @@ describe('routing without a saved program', () => {
     },
   )
 
+  it.each(['/onboarding/test/knee_push_up', '/exercises/test/knee_push_up'])(
+    'redirects %s to the intro without earlier answers or a program (choose individual exercises spec AC9)',
+    async (start) => {
+      const { router } = renderRoute(start)
+      await screen.findByRole('button', { name: 'Start placement test' })
+      expect(path(router)).toBe('/onboarding')
+    },
+  )
+
   it('opens /account without a program (auth spec AC3)', async () => {
     const { router } = renderRoute('/account')
     expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument()
@@ -75,7 +84,7 @@ describe('routing without a saved program', () => {
 })
 
 describe('routing with a saved program', () => {
-  it.each(['/onboarding', '/onboarding/push-ups', '/onboarding/squats', '/onboarding/plank'])(
+  it.each(['/onboarding', '/onboarding/push-ups', '/onboarding/squats', '/onboarding/plank', '/onboarding/test/knee_push_up'])(
     'redirects %s to home (spec AC7)',
     async (start) => {
       await seedProgram({ pushUpsMax: 3, squats60s: 25, plankSec: 40 })

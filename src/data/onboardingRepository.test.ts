@@ -193,6 +193,53 @@ describe('onboardingRepository with picks', () => {
     expect(await database.exerciseTestResults.count()).toBe(0)
   })
 
+  it.each([
+    ['a needed result missing', {}],
+    ['a result for an exercise that was not picked', { knee_push_up: 20, superman: 0 }],
+    ['a result for a slug outside the catalog', { knee_push_up: 20, not_an_exercise: 5 }],
+  ])('refuses %s, writing nothing', async (_name, exerciseResults) => {
+    const database = freshDb()
+    const picks = ['knee_push_up']
+    await expect(
+      saveOnboarding(
+        {
+          results: NONE,
+          assignment: assignProgram(NONE, catalog, ['push', 'pull'], picks),
+          now,
+          types: ['push', 'pull'],
+          picks,
+          exerciseResults,
+        },
+        database,
+      ),
+    ).rejects.toThrow()
+    expect(await database.userPrograms.count()).toBe(0)
+    expect(await database.exerciseTestResults.count()).toBe(0)
+  })
+
+  it('AC24: picks and exercise tests survive closing and reopening the database', async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const first = freshDb(name)
+    const picks = ['knee_push_up']
+    await saveOnboarding(
+      {
+        results: NONE,
+        assignment: assignProgram(NONE, catalog, ['push', 'pull'], picks),
+        now,
+        types: ['push', 'pull'],
+        picks,
+        exerciseResults: { knee_push_up: 20 },
+      },
+      first,
+    )
+    first.close()
+    const reopened = freshDb(name)
+    expect((await getSavedProgram(reopened))?.picks).toEqual(['knee_push_up'])
+    expect((await getOnboardingExerciseTests(reopened)).map((r) => [r.exerciseSlug, r.result])).toEqual([
+      ['knee_push_up', 20],
+    ])
+  })
+
   it('reads no exercise tests without a program', async () => {
     expect(await getOnboardingExerciseTests(freshDb())).toEqual([])
   })

@@ -9,6 +9,7 @@ import {
   isValidWorkoutSelection,
   normalizePicks,
   normalizeSelection,
+  selectionSteps,
   type ExerciseType,
 } from '../domain/exerciseTypes'
 import { currentPlacement, type Assignment, type ChainLevel, type PlacementResults } from '../domain/placement'
@@ -58,6 +59,21 @@ export async function saveOnboarding(
   if (!isValidWorkoutSelection({ types, picks }, input.equipment ?? [], catalog)) {
     throw new Error('Not a valid selection')
   }
+  // Exactly one result per exercise test the selection needs (AC8): the
+  // same check as saveExerciseTypes, so no caller can store a stray result.
+  const exerciseResults = input.exerciseResults ?? {}
+  const { exerciseTests } = selectionSteps({
+    selection: { types, picks },
+    equipment: input.equipment ?? [],
+    levels: [],
+    takenSteps: [],
+    testedExercises: [],
+    catalog,
+  })
+  const resultSlugs = Object.keys(exerciseResults)
+  if (resultSlugs.length !== exerciseTests.length || exerciseTests.some((slug) => !(slug in exerciseResults))) {
+    throw new Error('Exercise test results do not match the selection')
+  }
   await database.transaction(
     'rw',
     [
@@ -90,7 +106,7 @@ export async function saveOnboarding(
         const setting = nextEquipmentSetting(await equipmentIn(database), equipment, at)
         await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types, ...setting, picks })
       }
-      for (const [exerciseSlug, result] of Object.entries(input.exerciseResults ?? {})) {
+      for (const [exerciseSlug, result] of Object.entries(exerciseResults)) {
         await database.exerciseTestResults.add({ id: crypto.randomUUID(), exerciseSlug, result, takenAt: at })
       }
     },

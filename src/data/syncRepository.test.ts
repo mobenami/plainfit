@@ -330,10 +330,8 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
   it('treats a row saved before the bar as unchanged when the same selection is pulled with no equipment', async () => {
     const { untracked } = pair()
     await untracked.userExerciseTypes.put({ key: 'selection', types: ['pull'] })
-    const { changed } = await applyRemote(
-      { expectUserId: USER, userId: USER, records: [selectionRecord(['pull'], '2026-12-02T08:00:00.000Z')], cursors: {} },
-      untracked,
-    )
+    const { written, changed } = await link(untracked, [selectionRecord(['pull'], '2026-12-02T08:00:00.000Z')])
+    expect(written).toBe(true)
     expect(changed).toBe(false)
     expect(await untracked.userExerciseTypes.get('selection')).toEqual({ key: 'selection', types: ['pull'] })
   })
@@ -365,6 +363,65 @@ describe('the exercise types selection (exercise types spec AC29)', () => {
       dropLocalProgram: true,
     })
     expect(await untracked.userExerciseTypes.toArray()).toEqual([{ key: 'selection', types: ['squat'], equipment: [], equipmentChangedAt: null, picks: [] }])
+  })
+})
+
+// Choose individual exercises spec AC25: the picks travel with the selection.
+describe('the picks on the selection', () => {
+  const withPicks = (picks: string[], modifiedAt: string): SyncRecord => ({
+    table: 'userExerciseTypes', key: SELECTION_KEY, modifiedAt,
+    row: { types: ['push', 'pull'], equipment: [], equipmentChangedAt: null, picks },
+  })
+
+  it('pushes the picks with the selection', async () => {
+    const { tracked, untracked } = pair()
+    await tracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'], picks: ['knee_push_up'] })
+    const { records } = await getPendingChanges(untracked)
+    expect(records.filter((r) => r.table === 'userExerciseTypes')).toEqual([
+      expect.objectContaining({ row: { types: ['push', 'pull'], equipment: [], equipmentChangedAt: null, picks: ['knee_push_up'] } }),
+    ])
+  })
+
+  it('applies a pulled selection whose types match but whose picks differ', async () => {
+    const { untracked } = pair()
+    await untracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'], equipment: [], equipmentChangedAt: null, picks: [] })
+    const { written, changed } = await link(untracked, [withPicks(['diamond_push_up'], '2026-12-02T08:00:00.000Z')])
+    expect(written).toBe(true)
+    expect(changed).toBe(true)
+    expect((await untracked.userExerciseTypes.get('selection'))?.picks).toEqual(['diamond_push_up'])
+  })
+
+  it('treats a row saved before picks as no picks when the same selection is pulled with none', async () => {
+    const { untracked } = pair()
+    await untracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'], equipment: [], equipmentChangedAt: null })
+    const { written, changed } = await link(untracked, [withPicks([], '2026-12-02T08:00:00.000Z')])
+    expect(written).toBe(true)
+    expect(changed).toBe(false)
+    expect(await untracked.userExerciseTypes.get('selection')).toEqual({
+      key: 'selection', types: ['push', 'pull'], equipment: [], equipmentChangedAt: null,
+    })
+  })
+
+  it('first sign-in: a later local selection keeps its picks over the account\'s older ones', async () => {
+    const { tracked, untracked } = pair()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T08:00:00.000Z'))
+    await tracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'], picks: ['knee_push_up'] })
+    vi.useRealTimers()
+    await link(untracked, [withPicks(['diamond_push_up'], '2026-12-02T08:00:00.000Z')])
+    expect((await untracked.userExerciseTypes.get('selection'))?.picks).toEqual(['knee_push_up'])
+    const { records } = await getPendingChanges(untracked)
+    expect(records.find((r) => r.table === 'userExerciseTypes')?.row).toMatchObject({ picks: ['knee_push_up'] })
+  })
+
+  it("first sign-in: the account's later selection replaces the local picks", async () => {
+    const { tracked, untracked } = pair()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T08:00:00.000Z'))
+    await tracked.userExerciseTypes.put({ key: 'selection', types: ['push', 'pull'], picks: ['knee_push_up'] })
+    vi.useRealTimers()
+    await link(untracked, [withPicks(['diamond_push_up'], '2026-12-02T08:00:00.000Z')])
+    expect((await untracked.userExerciseTypes.get('selection'))?.picks).toEqual(['diamond_push_up'])
   })
 })
 

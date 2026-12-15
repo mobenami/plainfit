@@ -186,4 +186,20 @@ describe('applyRetest with picks', () => {
     expect(outcome.raised.some((r) => r.chain === 'push')).toBe(false)
     expect(outcome.levels.find((l) => l.chain === 'squat')).toEqual({ chain: 'squat', level: 3 })
   })
+
+  it('AC23: a program change keeps the picked chain and sets the Automatic chains', () => {
+    const outcome = applyRetest({
+      results: P2,
+      programSlug: 'beginner_3x',
+      levels: levelsOf(P1),
+      catalog,
+      types: ['push', 'squat', 'plank', 'pull'],
+      picks: ['push_up'],
+    })
+    expect(outcome.programSlug).toBe('intermediate_3x')
+    expect(outcome.programChanged).toBe(true)
+    expect(outcome.levels.some((l) => l.chain === 'push')).toBe(false)
+    expect(outcome.raised.some((r) => r.chain === 'push')).toBe(false)
+    expect(Object.fromEntries(outcome.levels.map((l) => [l.chain, l.level]))).toEqual({ squat: 3, plank: 3, pull: 3 })
+  })
 })
