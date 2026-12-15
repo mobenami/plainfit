@@ -10,7 +10,7 @@ import styles from './RetestResultScreen.module.css'
 
 /** `/retest/result` (retest spec AC13-AC15). */
 export function RetestResultScreen() {
-  const { retest, days } = useLoaderData<RetestResultData>()
+  const { retest, days, minutes } = useLoaderData<RetestResultData>()
   const navigate = useNavigate()
   const { results, previous, fromProgram, raised } = retest
   const programChanged = fromProgram.slug !== retest.toProgram.slug
@@ -52,7 +52,7 @@ export function RetestResultScreen() {
             <li>
               <p className={styles.program}>{t.retest.newProgram(toProgram.name)}</p>
               {toProgram.description && <p className={styles.muted}>{toProgram.description}</p>}
-              <p className={styles.muted}>{t.result.daysAWeek(toProgram.daysPerWeek, toProgram.estMinutes)}</p>
+              <p className={styles.muted}>{t.result.daysAWeek(toProgram.daysPerWeek, minutes)}</p>
             </li>
           )}
           {raised.map((change) => (

@@ -1,6 +1,7 @@
 import { redirect, type ActionFunctionArgs } from 'react-router'
-import { saveExerciseTypes } from '../data/exerciseTypesRepository'
+import { getSelectionTestState, saveExerciseTypes } from '../data/exerciseTypesRepository'
 import { getSavedProgram } from '../data/onboardingRepository'
+import type { PlacementStep } from '../domain/exerciseTypes'
 import type { ExerciseType } from '../domain/exerciseTypes'
 import type { Equipment } from '../data/catalog/types'
 import type { PlacementActionData } from './loaders'
@@ -13,13 +14,27 @@ export interface ExercisesData {
   equipment: Equipment[]
   /** Chains that have a level: re-adding them needs no test (exercise types spec AC18). */
   chainsWithLevel: string[]
+  /** The saved picks (choose individual exercises spec AC2). */
+  picks: string[]
+  /** Placement steps taken at least once: a picked placement exercise needs no test (AC7). */
+  takenSteps: PlacementStep[]
+  /** Exercises with an exercise test: picking them again needs none (AC7). */
+  testedExercises: string[]
 }
 
 /** `/exercises` and its steps: only with a program (exercise types spec AC15). */
 export async function exercisesLoader(): Promise<ExercisesData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
-  return { types: saved.exerciseTypes, equipment: saved.equipment, chainsWithLevel: saved.chainLevels.map((c) => c.chain) }
+  const { takenSteps, testedExercises } = await getSelectionTestState()
+  return {
+    types: saved.exerciseTypes,
+    equipment: saved.equipment,
+    chainsWithLevel: saved.chainLevels.map((c) => c.chain),
+    picks: saved.picks,
+    takenSteps,
+    testedExercises,
+  }
 }
 
 /**
@@ -38,6 +53,9 @@ export async function exercisesAction({
       tests: form.tests,
       results: form.results,
       now: new Date(),
+      picks: form.picks,
+      exerciseTests: form.exerciseTests,
+      exerciseResults: form.exerciseResults,
     })
   } catch {
     // Nothing was saved: the transaction rolled back. The screen keeps its

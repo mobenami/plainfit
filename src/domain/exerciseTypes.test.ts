@@ -13,6 +13,24 @@ import {
   testsNeeded,
   type ExerciseType,
 } from './exerciseTypes'
+import {
+  availablePicks,
+  automaticTypes,
+  FINISHER_CHAINS,
+  isPickedPosition,
+  isValidWorkoutSelection,
+  normalizePicks,
+  PICK_CHAINS,
+  pickedExerciseAt,
+  pickedPosition,
+  retestTests,
+  selectionSteps,
+  setAutomatic,
+  setPick,
+  typeExercises,
+  workoutTypes,
+  type Selection,
+} from './exerciseTypes'
 
 /** A day as "chain position sets min-max rest". */
 const day = (programSlug: string, dayCode: string, types: readonly ExerciseType[]) =>
@@ -218,5 +236,206 @@ describe('levelsForSelection (AC17, AC19)', () => {
         catalog,
       }),
     ).toEqual([])
+  })
+})
+
+// --- Choose individual exercises (specs/features/20261214-2113-choose-individual-exercises.md) ---
+
+/** A day with picks as "chain position sets min-max rest". */
+const pickedDay = (programSlug: string, dayCode: string, types: readonly ExerciseType[], picks: string[]) =>
+  adaptedDaySlots(programSlug, dayCode, types, catalog, picks).map(
+    (s) => `${s.chain} ${s.position} ${s.sets} ${s.targetMin}-${s.targetMax} ${s.restSec}${s.isFinisher ? ' fin' : ''}`,
+  )
+
+describe('type exercises (choose individual exercises spec AC1)', () => {
+  it('lists 40 exercises: each type its chain in level order, Finishers its three chains', () => {
+    const counts = Object.fromEntries(ALL_TYPES.map((t) => [t, typeExercises(t, catalog).length]))
+    expect(counts).toEqual({
+      push: 7, shoulder: 2, squat: 5, hinge: 3, calves: 2, pull: 8, plank: 4, core_front: 3, side_plank: 2, finishers: 4,
+    })
+    expect(typeExercises('push', catalog).map((e) => e.name)).toEqual([
+      'Wall Push-up', 'Incline Push-up', 'Knee Push-up', 'Push-up', 'Decline Push-up', 'Diamond Push-up', 'Archer Push-up',
+    ])
+    expect(typeExercises('finishers', catalog).map((e) => e.name)).toEqual([
+      'Jumping Jacks', 'Mountain Climbers', 'Half Burpee', 'Burpee',
+    ])
+  })
+
+  it('pins every catalog chain, and every finisher slot uses a Finishers chain', () => {
+    expect([...new Set(catalog.exercises.map((e) => e.chain))].toSorted()).toEqual([...PICK_CHAINS].toSorted())
+    // Every finisher slot's chain is a Finishers chain (Jumping Jacks has no slot of its own).
+    for (const chain of new Set(catalog.programSlots.filter((s) => s.isFinisher).map((s) => s.chain))) {
+      expect(FINISHER_CHAINS).toContain(chain)
+    }
+  })
+
+  it('gives every exercise its own picked position, and reads it back', () => {
+    const positions = catalog.exercises.map((e) => pickedPosition(e))
+    expect(new Set(positions).size).toBe(catalog.exercises.length)
+    for (const exercise of catalog.exercises) {
+      expect(isPickedPosition(pickedPosition(exercise))).toBe(true)
+      expect(pickedExerciseAt(pickedPosition(exercise), catalog).slug).toBe(exercise.slug)
+    }
+    expect(pickedPosition({ chain: 'push', level: 3 })).toBe(1003)
+    expect(isPickedPosition(108)).toBe(false)
+    expect(() => pickedExerciseAt(1008, catalog)).toThrow()
+  })
+})
+
+describe('setAutomatic and setPick (AC3)', () => {
+  const empty: Selection = { types: [], picks: [] }
+
+  it('picking selects the type; "Automatic" then clears its picks', () => {
+    const picked = setPick(setPick(empty, 'knee_push_up', true, catalog), 'diamond_push_up', true, catalog)
+    expect(picked).toEqual({ types: ['push'], picks: ['knee_push_up', 'diamond_push_up'] })
+    expect(automaticTypes(picked.types, picked.picks, catalog)).toEqual([])
+    const auto = setAutomatic(picked, 'push', true, catalog)
+    expect(auto).toEqual({ types: ['push'], picks: [] })
+    expect(automaticTypes(auto.types, auto.picks, catalog)).toEqual(['push'])
+  })
+
+  it('unchecking "Automatic" or the last pick leaves the type out; other types keep theirs', () => {
+    const start: Selection = { types: ['push', 'pull'], picks: ['superman'] }
+    expect(setAutomatic(start, 'push', false, catalog)).toEqual({ types: ['pull'], picks: ['superman'] })
+    expect(setPick(start, 'superman', false, catalog)).toEqual({ types: ['push'], picks: [] })
+  })
+
+  it('normalizePicks keeps known picks of selected types once, in screen order', () => {
+    expect(normalizePicks(['superman', 'nope', 'wall_push_up', 'superman', 'plank'], ['push', 'pull'], catalog)).toEqual([
+      'wall_push_up',
+      'superman',
+    ])
+  })
+})
+
+describe('workout types and validity with the bar (AC4, AC5, plan decision 5)', () => {
+  const barOnly: Selection = { types: ['pull', 'finishers'], picks: ['pull_up', 'burpee'] }
+
+  it.each([
+    [[], ['finishers'], false],
+    [['pull_up_bar'], ['pull', 'finishers'], true],
+  ] as const)('bar picks with equipment %o use types %o (valid %s)', (equipment, types, valid) => {
+    expect(workoutTypes(barOnly, equipment, catalog)).toEqual(types)
+    expect(isValidWorkoutSelection(barOnly, equipment, catalog)).toBe(valid)
+  })
+
+  it('availablePicks drops bar exercises without the bar', () => {
+    expect(availablePicks(['table_inverted_row', 'negative_pull_up'], [], catalog)).toEqual(['table_inverted_row'])
+    expect(availablePicks(['table_inverted_row', 'negative_pull_up'], ['pull_up_bar'], catalog)).toEqual([
+      'table_inverted_row',
+      'negative_pull_up',
+    ])
+  })
+
+  it.each([
+    [{ types: [], picks: [] }, false],
+    [{ types: ['finishers'], picks: ['burpee'] }, false],
+    [{ types: ['push'], picks: ['knee_push_up'] }, true],
+    [{ types: ['pull'], picks: [] }, true],
+  ] as const)('%o valid: %s', (selection, valid) => {
+    expect(isValidWorkoutSelection({ types: [...selection.types], picks: [...selection.picks] }, [], catalog)).toBe(valid)
+  })
+})
+
+describe('selectionSteps (AC7)', () => {
+  const steps = (
+    selection: Selection,
+    options: { levels?: string[]; taken?: ('push-ups' | 'squats' | 'plank')[]; tested?: string[]; bar?: boolean } = {},
+  ) =>
+    selectionSteps({
+      selection,
+      equipment: options.bar ? ['pull_up_bar'] : [],
+      levels: (options.levels ?? []).map((chain) => ({ chain })),
+      takenSteps: options.taken ?? [],
+      testedExercises: options.tested ?? [],
+      catalog,
+    })
+
+  it('the spec example: Push picked as Knee Push-up and Push-up, Squat Automatic, Plank left out', () => {
+    expect(steps({ types: ['push', 'squat', 'hinge', 'pull'], picks: ['knee_push_up', 'push_up'] })).toEqual({
+      tests: ['push-ups', 'squats'],
+      exerciseTests: ['knee_push_up'],
+    })
+  })
+
+  it.each([
+    ['Automatic Push without a level', { types: ['push'], picks: [] }, {}, ['push-ups'], []],
+    ['Automatic Push with a level', { types: ['push'], picks: [] }, { levels: ['push'] }, [], []],
+    ['a picked Push-up already tested', { types: ['push'], picks: ['push_up'] }, { taken: ['push-ups'] }, [], []],
+    ['a picked Plank not yet tested, plank level set', { types: ['plank'], picks: ['plank'] }, { levels: ['plank'] }, ['plank'], []],
+    ['a tested Knee Push-up', { types: ['push'], picks: ['knee_push_up'] }, { tested: ['knee_push_up'] }, [], []],
+    ['a bar pick without the bar', { types: ['pull', 'push'], picks: ['pull_up'] }, { levels: ['push'] }, [], []],
+    ['a bar pick with the bar', { types: ['pull'], picks: ['pull_up'] }, { bar: true }, [], ['pull_up']],
+    ['untested non-tested-type picks, in screen order', { types: ['pull', 'shoulder'], picks: ['superman', 'pike_push_up'] }, {}, [], ['pike_push_up', 'superman']],
+  ] as const)('%s', (_name, selection, options, tests, exerciseTests) => {
+    expect(
+      steps({ types: [...selection.types], picks: [...selection.picks] }, {
+        ...options,
+        levels: 'levels' in options ? [...options.levels] : [],
+        taken: 'taken' in options ? [...options.taken] : [],
+        tested: 'tested' in options ? [...options.tested] : [],
+      }),
+    ).toEqual({ tests, exerciseTests })
+  })
+})
+
+describe('adaptedDaySlots with picks (AC10, AC12, AC13)', () => {
+  it('AC12: Intermediate with Push picked as Knee and Diamond Push-up: A has both, B is unchanged', () => {
+    const picks = ['knee_push_up', 'diamond_push_up']
+    expect(pickedDay('intermediate_3x', 'A', ALL_TYPES, picks)).toEqual([
+      'push 1003 3 8-12 90',
+      'push 1006 3 8-12 90',
+      ...day('intermediate_3x', 'A', ALL_TYPES).slice(1),
+    ])
+    expect(pickedDay('intermediate_3x', 'B', ALL_TYPES, picks)).toEqual(day('intermediate_3x', 'B', ALL_TYPES))
+  })
+
+  it('AC10: Shoulders picked as Pike Push-up is only on Workout B', () => {
+    expect(pickedDay('intermediate_3x', 'A', ALL_TYPES, ['pike_push_up'])).toEqual(day('intermediate_3x', 'A', ALL_TYPES))
+    expect(pickedDay('intermediate_3x', 'B', ALL_TYPES, ['pike_push_up'])[0]).toBe('shoulder 1011 3 6-10 90')
+  })
+
+  it('AC13: picked finishers replace each day\'s finisher slot with its settings', () => {
+    const picks = ['jumping_jacks', 'burpee']
+    expect(pickedDay('intermediate_3x', 'A', ALL_TYPES, picks).slice(-2)).toEqual([
+      'jacks 1091 2 30-40 30 fin',
+      'burpee 1112 2 30-40 30 fin',
+    ])
+    expect(pickedDay('intermediate_3x', 'B', ALL_TYPES, picks).slice(-2)).toEqual([
+      'jacks 1091 2 30-40 30 fin',
+      'burpee 1112 2 30-40 30 fin',
+    ])
+  })
+
+  it('the empty-day rule applies to a picked type: only Push picked fills both days', () => {
+    expect(pickedDay('intermediate_3x', 'A', ['push'], ['knee_push_up'])).toEqual(['push 1003 3 8-12 90'])
+    expect(pickedDay('intermediate_3x', 'B', ['push'], ['knee_push_up'])).toEqual(['push 1003 3 8-12 90'])
+  })
+
+  it('slotFor rebuilds picked slots from their position: catalog, added and finisher', () => {
+    expect(slotFor('intermediate_3x', 'A', 1006, catalog)).toMatchObject({ chain: 'push', position: 1006, sets: 3, targetMin: 8, targetMax: 12, restSec: 90 })
+    // Workout B has no Push slot: the added slot's settings (copied from A).
+    expect(slotFor('intermediate_3x', 'B', 1003, catalog)).toMatchObject({ chain: 'push', position: 1003, sets: 3, targetMin: 8, targetMax: 12 })
+    expect(slotFor('intermediate_3x', 'B', 1091, catalog)).toMatchObject({ chain: 'jacks', position: 1091, isFinisher: true, sets: 2, targetMin: 30 })
+  })
+})
+
+describe('levels and retest tests with picks (AC21, AC23, plan decision 2)', () => {
+  it('a picked tested chain gets a level only from its test; other chains as before', () => {
+    const base = { programSlug: 'intermediate_3x', types: ALL_TYPES, levels: [], catalog, picks: ['knee_push_up'] }
+    const untested = levelsForSelection({ ...base, testLevel: (chain) => (chain === 'squat' ? 3 : chain === 'plank' ? 3 : null) })
+    expect(untested.some((l) => l.chain === 'push')).toBe(false)
+    expect(untested.find((l) => l.chain === 'pull')).toEqual({ chain: 'pull', level: 3 })
+    const tested = levelsForSelection({ ...base, testLevel: (chain) => (chain === 'push' ? 5 : 3) })
+    expect(tested.find((l) => l.chain === 'push')).toEqual({ chain: 'push', level: 5 })
+  })
+
+  it.each([
+    [{ types: ['push', 'pull'], picks: ['knee_push_up'] }, []],
+    [{ types: ['push', 'pull'], picks: ['push_up'] }, ['push-ups']],
+    [{ types: ['push', 'squat', 'plank'], picks: ['knee_push_up'] }, ['squats', 'plank']],
+    [{ types: ['plank'], picks: [] }, ['plank']],
+  ] as const)('retestTests(%o) → %o', (selection, tests) => {
+    expect(retestTests({ types: [...selection.types], picks: [...selection.picks] }, catalog)).toEqual(tests)
   })
 })

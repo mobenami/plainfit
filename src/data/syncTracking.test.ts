@@ -157,7 +157,7 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     v2.close()
 
     const d = track(new PlainFitDb(name))
-    expect(d.verno).toBe(5)
+    expect(d.verno).toBe(6)
     expect(await d.userPrograms.get('u1')).toMatchObject({ nextDayCode: 'B' })
     expect(await d.userChainLevels.get('push')).toMatchObject({ level: 3 })
     expect(await d.userExerciseTypes.count()).toBe(0)
@@ -176,7 +176,7 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     v3.close()
 
     const d = track(new PlainFitDb(name))
-    expect(d.verno).toBe(5)
+    expect(d.verno).toBe(6)
     expect(await d.userChainLevels.get('squat')).toMatchObject({ level: 2 })
     expect(await outbox(d)).toEqual([pending])
     expect(await d.userExerciseTypes.count()).toBe(0)
@@ -203,11 +203,34 @@ describe('outbox tracking (auth plan; AC12, AC16, AC17)', () => {
     v4.close()
 
     const d = track(new PlainFitDb(name))
-    expect(d.verno).toBe(5)
+    expect(d.verno).toBe(6)
     expect(await d.userExerciseTypes.get('selection')).toMatchObject({ types: ['pull'] })
     expect(await d.settings.get('sound')).toEqual({ key: 'sound', value: false })
     expect(await outbox(d)).toEqual([pending])
     expect(await d.userLanguage.count()).toBe(0)
+  })
+
+  // Choose individual exercises plan: version 6 adds the exercise test results.
+  it('a version 5 database upgrades to 6 with its data and outbox, no exercise tests, and queues new ones', async () => {
+    const name = freshName()
+    const v5 = track(new Dexie(name))
+    v5.version(1).stores({ placementResults: 'id, takenAt', userPrograms: 'id', userChainLevels: 'chain' })
+    v5.version(2).stores({ workoutSessions: 'id, status, endedAt', sets: 'id, sessionId, createdAt', settings: 'key' })
+    v5.version(3).stores({ syncOutbox: '[table+key], modifiedAt', syncState: 'key' })
+    v5.version(4).stores({ userExerciseTypes: 'key' })
+    v5.version(5).stores({ userLanguage: 'key' })
+    await v5.table('userExerciseTypes').put({ key: 'selection', types: ['pull'], equipment: [], equipmentChangedAt: null })
+    const pending: OutboxEntry = { table: 'userExerciseTypes', key: 'selection', modifiedAt: 't', rev: 'r1' }
+    await v5.table('syncOutbox').add(pending)
+    v5.close()
+
+    const d = track(new PlainFitDb(name))
+    expect(d.verno).toBe(6)
+    expect(await d.userExerciseTypes.get('selection')).toEqual({ key: 'selection', types: ['pull'], equipment: [], equipmentChangedAt: null })
+    expect(await outbox(d)).toEqual([pending])
+    expect(await d.exerciseTestResults.count()).toBe(0)
+    await d.exerciseTestResults.add({ id: 'e1', exerciseSlug: 'superman', result: 12, takenAt: 't' })
+    expect(keysIn(await outbox(d), 'exerciseTestResults')).toEqual(['e1'])
   })
 
   it('queues a write to the language choice, not to the device setting (Hebrew language support spec AC22)', async () => {

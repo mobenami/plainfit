@@ -25,7 +25,8 @@ export function OnboardingIntroScreen() {
       </LanguageButton>
       <p className={styles.tagline}>{t.intro.tagline}</p>
       <p className={styles.text}>{t.intro.text}</p>
-      <Link to="/onboarding/exercises" className={styles.link}>
+      {/* Choose individual exercises spec AC2: the screen starts with nothing checked. */}
+      <Link to="/onboarding/exercises" className={styles.link} onClick={() => resetDraft({ types: [], picks: [] })}>
         {t.intro.chooseTypes}
       </Link>
       {data && !data.signedIn && (

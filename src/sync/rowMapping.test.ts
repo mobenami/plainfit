@@ -52,21 +52,42 @@ const cases: { name: string; record: SyncRecord; written: Record<string, unknown
     returned: {},
   },
   {
+    // Choose individual exercises spec AC8: one exercise test result.
+    name: 'exercise test result',
+    record: {
+      table: 'exerciseTestResults', key: 'e1', modifiedAt: T,
+      row: { id: 'e1', exerciseSlug: 'knee_push_up', result: 20, takenAt: T },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, id: 'e1', exercise_slug: 'knee_push_up', result: 20, taken_at: T },
+    returned: { taken_at: '2026-12-01T08:00:00+00:00' },
+  },
+  {
+    // Choose individual exercises spec AC7: the picks travel with the selection.
+    name: 'exercise types selection with picks',
+    record: {
+      table: 'userExerciseTypes', key: 'selection', modifiedAt: T,
+      row: { types: ['push', 'pull'], equipment: [], equipmentChangedAt: null, picks: ['knee_push_up', 'superman'] },
+    },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['push', 'pull'], equipment: [], equipment_changed_at: null,
+      picks: ['knee_push_up', 'superman'] },
+    returned: {},
+  },
+  {
     name: 'exercise types selection',
     record: {
       table: 'userExerciseTypes', key: 'selection', modifiedAt: T,
-      row: { types: ['squat', 'pull', 'finishers'], equipment: [], equipmentChangedAt: null },
+      row: { types: ['squat', 'pull', 'finishers'], equipment: [], equipmentChangedAt: null, picks: [] },
     },
-    written: { user_id: USER, modified_at: T, deleted: false, types: ['squat', 'pull', 'finishers'], equipment: [], equipment_changed_at: null },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['squat', 'pull', 'finishers'], equipment: [], equipment_changed_at: null, picks: [] },
     returned: {},
   },
   {
     name: 'exercise types selection with a pull-up bar (pull-up bar spec AC17)',
     record: {
       table: 'userExerciseTypes', key: 'selection', modifiedAt: T,
-      row: { types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: T },
+      row: { types: ['pull'], equipment: ['pull_up_bar'], equipmentChangedAt: T, picks: [] },
     },
-    written: { user_id: USER, modified_at: T, deleted: false, types: ['pull'], equipment: ['pull_up_bar'], equipment_changed_at: T },
+    written: { user_id: USER, modified_at: T, deleted: false, types: ['pull'], equipment: ['pull_up_bar'], equipment_changed_at: T, picks: [] },
     returned: { equipment_changed_at: '2026-12-01T08:00:00.000000+00:00' },
   },
   {
@@ -157,7 +178,7 @@ describe('toServer and fromServer', () => {
     ['null', { equipment: null, equipment_changed_at: null }],
   ])('reads equipment %s as none', (_name, extra) => {
     const back = fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types: ['pull'], ...extra })
-    expect(back.record.row).toEqual({ types: ['pull'], equipment: [], equipmentChangedAt: null })
+    expect(back.record.row).toEqual({ types: ['pull'], equipment: [], equipmentChangedAt: null, picks: [] })
   })
 
   it('stores each pulled equipment id once (the server allows duplicates)', () => {
@@ -236,5 +257,27 @@ describe('jsonb shape checks', () => {
     const row = { id: 'p', push_ups_max: 1, squats_60s: 1, plank_sec: 1, taken_at: T, retest: { previous: 1 },
       modified_at: T, deleted: false, server_updated_at: T }
     expect(() => fromServer('placementResults', row)).toThrow(/unexpected shape/)
+  })
+})
+
+// Choose individual exercises: picks from before the column, null, repeated or malformed.
+describe('picks from the server', () => {
+  const selection = (extra: Record<string, unknown>) =>
+    fromServer('userExerciseTypes', { user_id: USER, modified_at: T, deleted: false, server_updated_at: T, types: ['pull'], ...extra })
+
+  it.each([
+    ['missing', {}, []],
+    ['null', { picks: null }, []],
+    ['repeated', { picks: ['superman', 'superman'] }, ['superman']],
+  ])('reads picks %s', (_name, extra, picks) => {
+    expect(selection(extra).record.row).toMatchObject({ picks })
+  })
+
+  it.each([['not a list', 'superman'], ['a number', [3]]])('rejects picks that are %s', (_name, picks) => {
+    expect(() => selection({ picks })).toThrow()
+  })
+
+  it('a deleted exercise test is a tombstone keyed by id', () => {
+    expect(toServer({ table: 'exerciseTestResults', key: 'e1', modifiedAt: T, row: null }, USER)).toMatchObject({ id: 'e1', deleted: true })
   })
 })

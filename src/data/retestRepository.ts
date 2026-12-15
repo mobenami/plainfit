@@ -4,8 +4,8 @@
 import { catalog } from './catalog'
 import type { Program } from './catalog/types'
 import { db as defaultDb, type PlacementResultRow, type PlainFitDb, type RetestRecord } from './db'
-import { RESULT_FOR_STEP, selectionIn, StaleSelectionError } from './exerciseTypesRepository'
-import { ALL_STEPS, testsFor } from '../domain/exerciseTypes'
+import { equipmentIn, fullSelectionIn, RESULT_FOR_STEP, StaleSelectionError } from './exerciseTypesRepository'
+import { ALL_STEPS, retestTests, workoutTypes } from '../domain/exerciseTypes'
 import type { PlacementResults } from '../domain/placement'
 import { applyRetest, latestResults, retestDue } from '../domain/retest'
 
@@ -49,10 +49,12 @@ export async function saveRetest(
       const placements = await database.placementResults.toArray()
       if (placements.length === 0) throw new Error('Saved program has no placement result')
       const levels = await database.userChainLevels.toArray()
-      // Exactly the selected types' tests (exercise types spec AC23). A form
-      // from before a selection change (another tab, or a sync) is refused.
-      const types = await selectionIn(database)
-      const tests = testsFor(types)
+      // Exactly the selection's tests (exercise types spec AC23; choose
+      // individual exercises spec AC23). A form from before a selection
+      // change (another tab, or a sync) is refused.
+      const selection = await fullSelectionIn(database)
+      const { equipment } = await equipmentIn(database)
+      const tests = retestTests(selection, catalog)
       if (tests.length === 0) throw new StaleSelectionError()
       for (const step of ALL_STEPS) {
         if ((input.results[RESULT_FOR_STEP[step]] !== null) !== tests.includes(step)) throw new StaleSelectionError()
@@ -63,7 +65,8 @@ export async function saveRetest(
         programSlug: program.programSlug,
         levels: levels.map(({ chain, level }) => ({ chain, level })),
         catalog,
-        types,
+        types: workoutTypes(selection, equipment, catalog),
+        picks: selection.picks,
       })
       const retest: RetestRecord = {
         // Each test's latest earlier result (exercise types spec AC25).

@@ -170,3 +170,20 @@ describe('latestResults (exercise types spec AC25)', () => {
     ).toEqual({ pushUpsMax: 9, squats60s: null, plankSec: 31 })
   })
 })
+
+// Choose individual exercises plan, decision 11 (spec AC23).
+describe('applyRetest with picks', () => {
+  it('never sets or raises a picked chain, even with its placement test taken', () => {
+    const outcome = applyRetest({
+      results: { pushUpsMax: 14, squats60s: 35, plankSec: 30 },
+      programSlug: 'beginner_3x',
+      levels: levelsOf(P1),
+      catalog,
+      types: ['push', 'squat', 'plank', 'pull'],
+      picks: ['push_up'],
+    })
+    expect(outcome.levels.some((l) => l.chain === 'push')).toBe(false)
+    expect(outcome.raised.some((r) => r.chain === 'push')).toBe(false)
+    expect(outcome.levels.find((l) => l.chain === 'squat')).toEqual({ chain: 'squat', level: 3 })
+  })
+})

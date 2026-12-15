@@ -29,7 +29,7 @@ export function SquatsScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, setDraft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, setDraft, types, equipment, tests, picks, exerciseTests, steps, firstBackTo } = useOnboardingDraft()
   const navigate = useNavigate()
   const [count, setCount] = useState(draft.squats ?? 0)
   const submit = usePlacementSubmit()
@@ -41,14 +41,14 @@ export function SquatsScreen({
   const cue = exerciseBySlug('bodyweight_squat', shown).cues
 
   // Exercise types spec AC6: this visit runs the squat test, and earlier answers are in.
-  const missingEarlier = earlierSteps(tests, STEP).some((s) => s === 'push-ups' && draft.pushUps === undefined)
+  const missingEarlier = earlierSteps(steps, STEP).some((s) => s === 'push-ups' && draft.pushUps === undefined)
   if (!tests.includes(STEP) || missingEarlier) return <Navigate to={basePath} replace />
 
   const { status } = countdown
   // Coming back from a later step: show the count already given.
   const ended =
     status === 'stopped' || status === 'finished' || (status === 'idle' && draft.squats !== undefined)
-  const next = nextStepPath(basePath, tests, STEP)
+  const next = nextStepPath(basePath, steps, STEP)
 
   const startTimer = () => {
     submit.dismiss()
@@ -87,7 +87,7 @@ export function SquatsScreen({
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title={t.placement.squatsTitle} backTo={previousStepPath(basePath, tests, STEP, firstBackTo)} />
+      <ScreenHeader title={t.placement.squatsTitle} backTo={previousStepPath(basePath, steps, STEP, firstBackTo)} />
       <p className={styles.text}>{t.placement.squatsText}</p>
       {cue && <p className={styles.cue}>{cue}</p>}
       <ExerciseDemo slug="bodyweight_squat" />
@@ -109,6 +109,8 @@ export function SquatsScreen({
           types={types}
           equipment={equipment}
           tests={tests}
+          picks={picks}
+          exerciseTests={exerciseTests}
           values={{ pushUps: draft.pushUps, squats: count }}
           onSubmit={submit.onSubmit}
         />

@@ -2,7 +2,7 @@
 // Rules: specs/features/20261203-1627-placement-retest.md (AC1, AC7-AC11).
 
 import type { Catalog, ProgramLevel } from '../data/catalog/types'
-import { ALL_TYPES, programChains, type ExerciseType } from './exerciseTypes'
+import { ALL_TYPES, automaticTypes, programChains, typeOfExercise, type ExerciseType } from './exerciseTypes'
 import {
   assignProgram,
   placementLevel,
@@ -43,10 +43,17 @@ export function applyRetest(input: {
   programSlug: string
   levels: ChainLevel[]
   catalog: Catalog
+  /** The types the workouts use (`workoutTypes`). */
   types?: readonly ExerciseType[]
+  /**
+   * The picks (choose individual exercises plan, decision 11): a picked type's
+   * chain is never set or raised by a retest.
+   */
+  picks?: readonly string[]
 }): RetestOutcome {
   const { results, catalog } = input
   const types = input.types ?? ALL_TYPES
+  const automatic = automaticTypes(types, input.picks ?? [], catalog)
   const current = catalog.programs.find((p) => p.slug === input.programSlug)
   if (!current) throw new Error(`Program ${input.programSlug} is not in the catalog`)
   const levelOf = (chain: string) => input.levels.find((l) => l.chain === chain)?.level
@@ -54,12 +61,16 @@ export function applyRetest(input: {
   const assigned = programLevelFor(results)
   const programChanged = PROGRAM_RANK[assigned] > PROGRAM_RANK[current.level]
 
-  const candidates: ChainLevel[] = programChanged
-    ? assignProgram(results, catalog, types).chainLevels
-    : programChains(current.slug, types, catalog).flatMap((chain) => {
-        const level = placementLevel(chain, results, catalog.placementRules)
-        return level === null ? [] : [{ chain, level }]
-      })
+  // Only Automatic types' chains (decision 11).
+  const isAutomatic = (chain: string) => automatic.includes(typeOfExercise({ chain }))
+  const candidates: ChainLevel[] = (
+    programChanged
+      ? assignProgram(results, catalog, types).chainLevels
+      : programChains(current.slug, types, catalog).flatMap((chain) => {
+          const level = placementLevel(chain, results, catalog.placementRules)
+          return level === null ? [] : [{ chain, level }]
+        })
+  ).filter((c) => isAutomatic(c.chain))
   const programSlug = programChanged ? assignProgram(results, catalog, types).programSlug : current.slug
 
   const levels: ChainLevel[] = []

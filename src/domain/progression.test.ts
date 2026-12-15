@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../data/catalog'
 import type { Equipment, ProgramSlot } from '../data/catalog/types'
-import { adaptedDaySlots } from './exerciseTypes'
+import { adaptedDaySlots, pickedPosition } from './exerciseTypes'
 import {
   applyBreak,
   applyDeload,
@@ -10,6 +10,9 @@ import {
   isBreak,
   isDeloadWeek,
   planSession,
+  pickedInitialTarget,
+  pickedOutcome,
+  prescribePickedSlot,
   prescribeSlot,
   programWeek,
   slotOutcome,
@@ -373,6 +376,20 @@ describe('endOfSessionChanges (spec AC19, AC32-AC35)', () => {
       catalog,
     )
 
+  it('choose individual exercises AC16, AC20: a picked slot gets no level change and no card; the automatic slot keeps its own', () => {
+    const picked = { ...slot('beginner_3x', 'A', 2), position: 1003 }
+    expect(
+      run({
+        plan: [entry({ position: 1003 }), entry({})],
+        sets: [set(1003, 'knee_push_up', 12), set(1003, 'knee_push_up', 12), set(2, 'knee_push_up', 10), set(2, 'knee_push_up', 10)],
+        slotList: [...slots, picked],
+      }).levels,
+    ).toEqual([{ chain: 'push', level: 4 }])
+    expect(
+      run({ plan: [entry({ position: 1003 })], sets: [set(1003, 'knee_push_up', 12)], slotList: [...slots, picked] }),
+    ).toEqual({ levels: [], changes: [] })
+  })
+
   it('levels up below the top: Knee Push-up → Push-up', () => {
     expect(
       run({ plan: [entry({})], sets: [set(2, 'knee_push_up', 10), set(2, 'knee_push_up', 10)] }),
@@ -581,5 +598,98 @@ describe('progression with a pull-up bar (pull-up bar spec AC9-AC12, AC14)', () 
 
   it('a drop on the shown level 5 (stored 7, no bar) goes to 4 (AC12)', () => {
     expect(end(pullEntry({ target: 6, topLevel: 5 }), [6, 6, 6, 3]).levels).toEqual([{ chain: 'pull', level: 4 }])
+  })
+})
+
+// --- Choose individual exercises: picked slots (choose individual exercises spec AC14, AC17-AC19) ---
+
+const r8to12 = { targetMin: 8, targetMax: 12 }
+
+describe('pickedInitialTarget (AC17)', () => {
+  it.each([
+    [r8to12, 20, 13],
+    [r8to12, 6, 8],
+    [r8to12, 30, 19],
+    [{ targetMin: 20, targetMax: 30 }, 25, 20],
+    [r8to12, null, 8],
+    [r8to12, 0, 8],
+  ] as const)('range %o, test %s → %i', (range, value, target) => {
+    expect(pickedInitialTarget(range, value)).toBe(target)
+  })
+})
+
+describe('pickedOutcome (AC18)', () => {
+  it.each([
+    [8, [8, 8, 8], 'good', 9],
+    [12, [12, 12, 12], 'good', 13],
+    [12, [13, 12, 12], 'easy', 14],
+    [15, [15, 15, 15], 'hard', 15],
+    [15, [15, 14, 13], 'good', 15],
+    [15, [15, 15, 14], 'good', 15],
+    [15, [15, 15, 12], 'good', 13],
+    [9, [9, 6, 6], 'good', 8],
+    [8, [5, 5, 5], 'good', 8],
+    [12, [12, 12], null, 13],
+  ] as const)('T %i, sets %o, %s → %i', (target, results, rating, next) => {
+    expect(pickedOutcome({ target, results: [...results], rating }, r8to12)).toBe(next)
+  })
+
+  it('seconds work the same: 30-40 s, T 40, 40 40 → 41', () => {
+    expect(pickedOutcome({ target: 40, results: [40, 40], rating: 'good' }, { targetMin: 30, targetMax: 40 })).toBe(41)
+  })
+
+  it('throws without a logged set', () => {
+    expect(() => pickedOutcome({ target: 8, results: [], rating: null }, r8to12)).toThrow()
+  })
+})
+
+describe('prescribePickedSlot (AC17-AC19)', () => {
+  const slotA = slot('intermediate_3x', 'A', 1)
+  const done = (over: Partial<{ target: number; results: number[]; skipped: boolean }>) => ({
+    target: 10, results: [10, 10, 10], rating: 'good' as const, skipped: false, ...over,
+  })
+
+  it('starts from 65% of the test without history; sets never change', () => {
+    expect(prescribePickedSlot({ slot: slotA, testValue: 20, last: null })).toEqual({ target: 13, baseSets: 3, lighter: false })
+    expect(prescribePickedSlot({ slot: slotA, testValue: null, last: done({}) })).toEqual({ target: 11, baseSets: 3, lighter: false })
+  })
+
+  it.each([
+    [12, 8, false],
+    [9, 8, false],
+    [8, 8, true],
+  ] as const)('AC19: a skip at T %i → target %i, one set fewer %s', (target, next, lighter) => {
+    expect(prescribePickedSlot({ slot: slotA, testValue: 20, last: done({ target, results: [5], skipped: true }) })).toEqual({
+      target: next, baseSets: 3, lighter,
+    })
+  })
+})
+
+describe('planSession with a picked slot (AC14, AC19)', () => {
+  const base = slot('intermediate_3x', 'A', 1)
+  const knee = catalog.exercises.find((e) => e.slug === 'knee_push_up')
+  if (!knee) throw new Error('test exercise missing')
+  const picked = { ...base, position: pickedPosition(knee) }
+  const input = (last: Parameters<typeof prescribePickedSlot>[0]['last']) => ({
+    slot: picked,
+    picked: { exerciseSlug: 'knee_push_up', testValue: 20, last },
+  })
+  const plan = (last: Parameters<typeof prescribePickedSlot>[0]['last'], options: { onBreak?: boolean; deload?: boolean } = {}) =>
+    planSession([input(last)], { onBreak: false, deload: false, equipment: [], ...options }, catalog)[0]
+
+  it('plans the picked exercise itself, with no top level', () => {
+    expect(plan(null)).toEqual({ position: 1003, chain: 'push', exerciseSlug: 'knee_push_up', baseSets: 3, sets: 3, target: 13 })
+  })
+
+  it('deload takes a set, the break takes 85% at least target_min', () => {
+    expect(plan(null, { deload: true })).toMatchObject({ sets: 2, baseSets: 3 })
+    expect(plan(null, { onBreak: true })).toMatchObject({ target: 11 })
+    expect(plan({ target: 9, results: [9, 9, 9], rating: 'hard', skipped: false }, { onBreak: true })).toMatchObject({ target: 8 })
+  })
+
+  it('a skip at target_min: one set fewer, and with deload too, at least one', () => {
+    const skip = { target: 8, results: [], rating: null, skipped: true }
+    expect(plan(skip)).toMatchObject({ target: 8, sets: 2, baseSets: 3 })
+    expect(plan(skip, { deload: true })).toMatchObject({ sets: 1 })
   })
 })

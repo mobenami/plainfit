@@ -24,7 +24,7 @@ export function PushUpsScreen({
 }: PlacementStepProps) {
   const t = useT()
   const shown = useCatalog()
-  const { draft, setDraft, types, equipment, tests, firstBackTo } = useOnboardingDraft()
+  const { draft, setDraft, types, equipment, tests, picks, exerciseTests, steps, firstBackTo } = useOnboardingDraft()
   const [count, setCount] = useState(draft.pushUps ?? 0)
   const navigate = useNavigate()
   const submit = usePlacementSubmit()
@@ -33,7 +33,7 @@ export function PushUpsScreen({
   // Exercise types spec AC6: only when this visit runs the push-up test.
   if (!tests.includes(STEP)) return <Navigate to={basePath} replace />
 
-  const next = nextStepPath(basePath, tests, STEP)
+  const next = nextStepPath(basePath, steps, STEP)
   const actions = next ? (
     <Button
       onClick={() => {
@@ -51,7 +51,7 @@ export function PushUpsScreen({
 
   return (
     <Screen actions={actions}>
-      <ScreenHeader title={t.placement.pushUpsTitle} backTo={previousStepPath(basePath, tests, STEP, firstBackTo)} />
+      <ScreenHeader title={t.placement.pushUpsTitle} backTo={previousStepPath(basePath, steps, STEP, firstBackTo)} />
       <p className={styles.text}>{t.placement.pushUpsText}</p>
       {cue && <p className={styles.cue}>{cue}</p>}
       <ExerciseDemo slug="push_up" />
@@ -63,7 +63,17 @@ export function PushUpsScreen({
           setCount(value)
         }}
       />
-      {!next && <PlacementForm types={types} equipment={equipment} tests={tests} values={{ pushUps: count }} onSubmit={submit.onSubmit} />}
+      {!next && (
+        <PlacementForm
+          types={types}
+          equipment={equipment}
+          tests={tests}
+          picks={picks}
+          exerciseTests={exerciseTests}
+          values={{ pushUps: count }}
+          onSubmit={submit.onSubmit}
+        />
+      )}
       <PlacementAlerts failed={submit.failed} blocked={submit.blocked} saveErrorMessage={t.placement.saveError[saveError]} />
     </Screen>
   )

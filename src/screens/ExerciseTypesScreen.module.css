@@ -15,3 +15,21 @@
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
+
+/* Choose individual exercises spec AC1: one group per type. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}

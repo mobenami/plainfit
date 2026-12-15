@@ -246,3 +246,28 @@ describe('progressSeries in Hebrew (Hebrew language support spec AC10, AC12, AC1
     ])
   })
 })
+
+// Choose individual exercises plan, decision 4.
+describe('newVariantSlugs with picks', () => {
+  const exercises = ['knee_push_up', 'superman'].map((slug) => {
+    const found = catalog.exercises.find((e) => e.slug === slug)
+    if (!found) throw new Error('test exercise missing')
+    return found
+  })
+  const tag = (hasTrained: boolean, logged: string[]) =>
+    [...newVariantSlugs({
+      exercises,
+      startingLevels: assignProgram(P1, catalog).chainLevels,
+      loggedSlugs: new Set(logged),
+      pickedSlugs: ['knee_push_up', 'superman'],
+      hasTrained,
+    })]
+
+  it.each([
+    ['before any workout: nothing', false, [], []],
+    ['after training: the never-logged picks', true, ['superman'], ['knee_push_up']],
+    ['after training, all logged: nothing', true, ['superman', 'knee_push_up'], []],
+  ] as const)('%s', (_name, trained, logged, tagged) => {
+    expect(tag(trained, [...logged])).toEqual(tagged)
+  })
+})

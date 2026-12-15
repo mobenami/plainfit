@@ -3,8 +3,10 @@ import { displayText } from '../i18n/display'
 import { getSavedProgram } from '../data/onboardingRepository'
 import { getLatestRetest, RetestBlockedError, saveRetest, type LatestRetest } from '../data/retestRepository'
 import { getActiveSession } from '../data/workoutRepository'
-import { testsFor, type ExerciseType, type PlacementStep } from '../domain/exerciseTypes'
-import { dayExercises, type DayPlan } from '../domain/program'
+import { retestTests, type ExerciseType, type PlacementStep } from '../domain/exerciseTypes'
+import type { DayPlan } from '../domain/program'
+import { catalog } from '../data/catalog'
+import { nextWorkoutMinutes, savedDays } from './savedDays'
 import type { Equipment } from '../data/catalog/types'
 import type { PlacementActionData } from './loaders'
 import { parsePlacementForm } from './parsePlacementForm'
@@ -16,6 +18,8 @@ export interface RetestData {
   tests: PlacementStep[]
   types: ExerciseType[]
   equipment: Equipment[]
+  /** The saved picks; the forms send them, the retest ignores them. */
+  picks: string[]
   /** "push-ups and a plank hold" (exercise types spec AC24). */
   testsText: string
 }
@@ -27,13 +31,14 @@ export interface RetestData {
 export async function retestLoader(): Promise<RetestData | Response> {
   const saved = await getSavedProgram()
   if (!saved) return redirect('/onboarding')
-  const tests = testsFor(saved.exerciseTypes)
+  const tests = retestTests({ types: saved.exerciseTypes, picks: saved.picks }, catalog)
   if (tests.length === 0) return redirect('/')
   return {
     blocked: (await getActiveSession()) !== null,
     tests,
     types: saved.exerciseTypes,
     equipment: saved.equipment,
+    picks: saved.picks,
     testsText: displayText().formats.testList(tests),
   }
 }
@@ -77,6 +82,8 @@ export interface RetestResultData {
   retest: LatestRetest
   /** The current program's days at the current levels (AC14). */
   days: DayPlan[]
+  /** "about <n> min" for the next workout (choose individual exercises spec AC15). */
+  minutes: number
 }
 
 /** `/retest/result`: the most recent retest; none → home (AC15, AC18). */
@@ -86,5 +93,6 @@ export async function retestResultLoader(): Promise<RetestResultData | Response>
   const retest = await getLatestRetest()
   if (!retest) return redirect('/')
   const { catalog: shown, formats } = displayText()
-  return { retest, days: dayExercises(saved.program.slug, saved.chainLevels, shown, formats, saved.exerciseTypes, saved.equipment) }
+  const days = savedDays(saved, shown, formats)
+  return { retest, days, minutes: nextWorkoutMinutes(saved, days) }
 }

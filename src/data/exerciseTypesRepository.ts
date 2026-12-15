@@ -4,14 +4,18 @@
 import { catalog } from './catalog'
 import { db as defaultDb, SELECTION_ROW_KEY, type PlainFitDb } from './db'
 import {
+  ALL_STEPS,
   ALL_TYPES,
-  isValidSelection,
+  isValidWorkoutSelection,
   levelsForSelection,
+  normalizePicks,
   normalizeSelection,
   orderSteps,
-  testsNeeded,
+  selectionSteps,
+  workoutTypes,
   type ExerciseType,
   type PlacementStep,
+  type Selection,
 } from '../domain/exerciseTypes'
 import { placementLevel, type PlacementResults } from '../domain/placement'
 import { normalizeEquipment, sameEquipment } from '../domain/equipment'
@@ -58,6 +62,49 @@ export function nextEquipmentSetting(saved: EquipmentSetting, equipment: readonl
   }
 }
 
+/** The picked exercises, read inside the caller's transaction (choose individual exercises spec). */
+export async function picksIn(database: PlainFitDb): Promise<string[]> {
+  const row = await database.userExerciseTypes.get(SELECTION_ROW_KEY)
+  return row ? normalizePicks(row.picks ?? [], normalizeSelection(row.types), catalog) : []
+}
+
+/** The whole selection: types and picks. */
+export async function fullSelectionIn(database: PlainFitDb): Promise<Selection> {
+  return { types: await selectionIn(database), picks: await picksIn(database) }
+}
+
+/** Exercises with a saved exercise test (choose individual exercises spec AC7). */
+export async function testedExercisesIn(database: PlainFitDb): Promise<string[]> {
+  return [...new Set((await database.exerciseTestResults.toArray()).map((r) => r.exerciseSlug))]
+}
+
+/** Placement steps taken at least once, in any test (a picked placement exercise's test, AC7). */
+export async function takenStepsIn(database: PlainFitDb): Promise<PlacementStep[]> {
+  const rows = await database.placementResults.toArray()
+  return ALL_STEPS.filter((step) => rows.some((row) => row[RESULT_FOR_STEP[step]] !== null))
+}
+
+/** The steps a submitted visit must match exactly (AC7), else nothing is saved. */
+export function sameSteps(
+  expected: { tests: readonly PlacementStep[]; exerciseTests: readonly string[] },
+  given: { tests: readonly PlacementStep[]; exerciseTests: readonly string[] },
+): boolean {
+  return (
+    expected.tests.join() === orderSteps(given.tests).join() &&
+    expected.exerciseTests.join() === given.exerciseTests.join()
+  )
+}
+
+/** What `/exercises` needs to know which steps a selection runs (choose individual exercises spec AC7). */
+export async function getSelectionTestState(
+  database: PlainFitDb = defaultDb,
+): Promise<{ takenSteps: PlacementStep[]; testedExercises: string[] }> {
+  return database.transaction('r', [database.placementResults, database.exerciseTestResults], async () => ({
+    takenSteps: await takenStepsIn(database),
+    testedExercises: await testedExercisesIn(database),
+  }))
+}
+
 export async function getExerciseTypes(database: PlainFitDb = defaultDb): Promise<ExerciseType[]> {
   return database.transaction('r', [database.userExerciseTypes], () => selectionIn(database))
 }
@@ -86,35 +133,61 @@ export async function saveExerciseTypes(
     tests: PlacementStep[]
     results: PlacementResults
     now: Date
+    /** The picked exercises (choose individual exercises spec AC7). */
+    picks?: string[]
+    /** The exercise tests run, in order, and their results (AC8). */
+    exerciseTests?: string[]
+    exerciseResults?: Record<string, number>
   },
   database: PlainFitDb = defaultDb,
 ): Promise<void> {
   const types = normalizeSelection(input.types)
-  if (!isValidSelection(types)) throw new Error('Not a valid selection')
+  const picks = normalizePicks(input.picks ?? [], types, catalog)
+  const selection: Selection = { types, picks }
+  // Plan decision 5, 9: only the available items count.
+  if (!isValidWorkoutSelection(selection, input.equipment, catalog)) throw new Error('Not a valid selection')
+  const exerciseTests = input.exerciseTests ?? []
+  const exerciseResults = input.exerciseResults ?? {}
   const at = input.now.toISOString()
   await database.transaction(
     'rw',
-    [database.userPrograms, database.userChainLevels, database.placementResults, database.userExerciseTypes],
+    [
+      database.userPrograms,
+      database.userChainLevels,
+      database.placementResults,
+      database.userExerciseTypes,
+      database.exerciseTestResults,
+    ],
     async () => {
       const program = await database.userPrograms.toCollection().first()
       if (!program) throw new Error('No program to change')
       const levels = await database.userChainLevels.toArray()
-      const needed = testsNeeded(types, levels)
-      const given = orderSteps(input.tests)
-      if (needed.length !== given.length || needed.some((step, i) => step !== given[i])) {
-        throw new StaleSelectionError()
-      }
-      for (const step of orderSteps(['push-ups', 'squats', 'plank'])) {
+      const expected = selectionSteps({
+        selection,
+        equipment: input.equipment,
+        levels,
+        takenSteps: await takenStepsIn(database),
+        testedExercises: await testedExercisesIn(database),
+        catalog,
+      })
+      if (!sameSteps(expected, { tests: input.tests, exerciseTests })) throw new StaleSelectionError()
+      const needed = expected.tests
+      for (const step of ALL_STEPS) {
         const value = input.results[RESULT_FOR_STEP[step]]
         if ((value !== null) !== needed.includes(step)) throw new StaleSelectionError()
+      }
+      const resultSlugs = Object.keys(exerciseResults)
+      if (resultSlugs.length !== exerciseTests.length || exerciseTests.some((slug) => !(slug in exerciseResults))) {
+        throw new StaleSelectionError()
       }
 
       const added = levelsForSelection({
         programSlug: program.programSlug,
-        types,
+        types: workoutTypes(selection, input.equipment, catalog),
         levels,
         testLevel: (chain) => placementLevel(chain, input.results, catalog.placementRules),
         catalog,
+        picks,
       })
       if (needed.length > 0) {
         await database.placementResults.add({
@@ -127,8 +200,13 @@ export async function saveExerciseTypes(
       if (added.length > 0) {
         await database.userChainLevels.bulkAdd(added.map((l) => ({ ...l, updatedAt: at })))
       }
+      for (const exerciseSlug of exerciseTests) {
+        const result = exerciseResults[exerciseSlug]
+        if (result === undefined) throw new StaleSelectionError()
+        await database.exerciseTestResults.add({ id: crypto.randomUUID(), exerciseSlug, result, takenAt: at })
+      }
       const setting = nextEquipmentSetting(await equipmentIn(database), input.equipment, at)
-      await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types, ...setting })
+      await database.userExerciseTypes.put({ key: SELECTION_ROW_KEY, types, ...setting, picks })
     },
   )
 }

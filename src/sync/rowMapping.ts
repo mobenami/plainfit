@@ -20,6 +20,7 @@ export const SERVER_TABLE: Record<SyncedTable, string> = {
   sets: 'sets',
   userExerciseTypes: 'user_exercise_types',
   userLanguage: 'user_languages',
+  exerciseTestResults: 'exercise_test_results',
 }
 
 /** The column the pull orders by after server time, and the upsert's conflict target. */
@@ -31,6 +32,7 @@ export const SERVER_KEY: Record<SyncedTable, { column: string; onConflict: strin
   sets: { column: 'id', onConflict: 'id' },
   userExerciseTypes: { column: 'user_id', onConflict: 'user_id' },
   userLanguage: { column: 'user_id', onConflict: 'user_id' },
+  exerciseTestResults: { column: 'id', onConflict: 'id' },
 }
 
 /** A row as PostgREST returns it. Values are checked as they're read. */
@@ -93,6 +95,19 @@ function equipmentOf(row: ServerRow): Equipment[] {
   }
   // The server allows duplicates; store each id once, in display order.
   return normalizeEquipment(value)
+}
+
+/**
+ * The selection's picks (choose individual exercises spec AC25): text slugs
+ * (the server checks they exist); null or missing (an old row) is none.
+ */
+function picksOf(row: ServerRow): string[] {
+  const value = row.picks
+  if (value === null || value === undefined) return []
+  if (!Array.isArray(value) || !value.every((e) => typeof e === 'string')) {
+    throw new Error('Column picks has an unexpected shape')
+  }
+  return [...new Set(value)]
 }
 
 /** A plan entry: the fields progression reads (`topLevel` is optional; pull-up bar spec AC14). */
@@ -189,9 +204,17 @@ function localRow(table: SyncedTable, row: ServerRow): SyncRowByTable[SyncedTabl
         types: typesOf(row),
         equipment: equipmentOf(row),
         equipmentChangedAt: optionalTime(row, 'equipment_changed_at'),
+        picks: picksOf(row),
       }
     case 'userLanguage':
       return { language: languageOf(row) }
+    case 'exerciseTestResults':
+      return {
+        id: str(row, 'id'),
+        exerciseSlug: str(row, 'exercise_slug'),
+        result: num(row, 'result'),
+        takenAt: time(row, 'taken_at'),
+      }
   }
 }
 
@@ -256,13 +279,20 @@ export function toServer(record: SyncRecord, userId: string): ServerRow {
       const r = record.row
       // Never deleted locally (exercise types plan, decision 1), so never a tombstone.
       if (!r) throw new Error('The exercise types selection is never deleted on the server')
-      return { ...base, types: r.types, equipment: r.equipment, equipment_changed_at: r.equipmentChangedAt }
+      return {
+        ...base, types: r.types, equipment: r.equipment, equipment_changed_at: r.equipmentChangedAt, picks: r.picks,
+      }
     }
     case 'userLanguage': {
       const r = record.row
       // Never deleted locally, so never a tombstone.
       if (!r) throw new Error('The language choice is never deleted on the server')
       return { ...base, language: r.language }
+    }
+    case 'exerciseTestResults': {
+      const r = record.row
+      if (!r) return { ...base, id: record.key }
+      return { ...base, id: r.id, exercise_slug: r.exerciseSlug, result: r.result, taken_at: r.takenAt }
     }
   }
 }

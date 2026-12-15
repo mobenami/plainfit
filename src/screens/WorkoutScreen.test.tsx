@@ -276,6 +276,39 @@ describe('player: too hard / pain (spec AC18, AC19)', () => {
   })
 })
 
+// Choose individual exercises spec AC14, AC19.
+describe('player: a picked exercise', () => {
+  it('shows its catalog level; "Too hard / pain" offers only a skip that starts lighter next time', async () => {
+    const { saveOnboarding } = await import('../data/onboardingRepository')
+    const { assignProgram } = await import('../domain/placement')
+    const { catalog } = await import('../data/catalog')
+    await saveOnboarding({
+      results: P1,
+      assignment: assignProgram(P1, catalog, undefined, ['diamond_push_up']),
+      now: new Date(),
+      picks: ['diamond_push_up'],
+      exerciseResults: { diamond_push_up: 10 },
+    })
+    const id = await workoutRepository.startSession(new Date())
+    await workoutRepository.skipExercise({ sessionId: id, position: 1 })
+    const { user } = renderRoute('/workout')
+    expect(await heading('Diamond Push-up')).toBeInTheDocument()
+    expect(screen.getByText('Level 6')).toBeInTheDocument()
+    expect(target()).toHaveTextContent('6 reps')
+    await click(user, 'Too hard / pain')
+    const dialog = screen.getByRole('dialog', { name: 'Skip this exercise?' })
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(dialog).toHaveTextContent('If something hurts, stop. Sharp or lasting pain is a reason to rest.')
+    expect(dialog).toHaveTextContent('Next time it starts lighter.')
+    expect(dialog).not.toHaveTextContent('This is the easiest variant.')
+    expect(within(dialog).queryByRole('button', { name: 'Switch to easier' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Skip exercise' }))
+    expect(await heading('Rest')).toBeInTheDocument()
+    expect(workoutRepository.switchToEasier).not.toHaveBeenCalled()
+    expect((await db.workoutSessions.get(id))?.skipped).toContain(1006)
+  })
+})
+
 describe('player: skipping the last exercise (spec AC18, AC23)', () => {
   /** P1 Workout B with the squat logged and slots 2-5 skipped: Knee Side Plank (level 1) is last. */
   async function onLastLevelOne(logSquat: boolean) {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { catalog } from './catalog'
 import { PlainFitDb } from './db'
-import { equipmentIn, getExerciseTypes, saveExerciseTypes, StaleSelectionError } from './exerciseTypesRepository'
+import { equipmentIn, getExerciseTypes, getSelectionTestState, saveExerciseTypes, StaleSelectionError } from './exerciseTypesRepository'
 import { saveOnboarding } from './onboardingRepository'
 import { startSession } from './workoutRepository'
 import { ALL_TYPES, type ExerciseType } from '../domain/exerciseTypes'
@@ -180,5 +180,63 @@ describe('the pull-up bar on the selection (pull-up bar spec AC6, AC8, AC13, AC1
       saveExerciseTypes({ equipment: ['pull_up_bar'], types: ['finishers'], tests: [], results: NONE, now }, database),
     ).rejects.toThrow()
     expect(await equipmentIn(database)).toEqual({ equipment: [], equipmentChangedAt: null })
+  })
+})
+
+// Choose individual exercises spec AC7, AC8, AC21, AC22.
+describe('saveExerciseTypes with picks', () => {
+  const pickInput = (over: Partial<Parameters<typeof saveExerciseTypes>[0]> = {}) => ({
+    types: [...ALL_TYPES],
+    equipment: [],
+    tests: [],
+    results: NONE,
+    now,
+    picks: ['knee_push_up'],
+    exerciseTests: ['knee_push_up'],
+    exerciseResults: { knee_push_up: 20 },
+    ...over,
+  })
+
+  it('saves the picks and the exercise test; a re-pick later needs no test', async () => {
+    const database = await onboard()
+    await saveExerciseTypes(pickInput(), database)
+    expect((await database.userExerciseTypes.get('selection'))?.picks).toEqual(['knee_push_up'])
+    expect((await database.exerciseTestResults.toArray()).map((r) => [r.exerciseSlug, r.result, r.takenAt])).toEqual([
+      ['knee_push_up', 20, now.toISOString()],
+    ])
+    expect(await getSelectionTestState(database)).toEqual({
+      takenSteps: ['push-ups', 'squats', 'plank'],
+      testedExercises: ['knee_push_up'],
+    })
+    // Back to Automatic, then picked again: no new test.
+    await saveExerciseTypes(pickInput({ picks: [], exerciseTests: [], exerciseResults: {} }), database)
+    await saveExerciseTypes(pickInput({ exerciseTests: [], exerciseResults: {} }), database)
+    expect(await database.exerciseTestResults.count()).toBe(1)
+  })
+
+  it('a picked type keeps its stored level (AC16, AC21)', async () => {
+    const database = await onboard()
+    const before = await levelMap(database)
+    await saveExerciseTypes(pickInput(), database)
+    expect(await levelMap(database)).toEqual(before)
+  })
+
+  it('refuses tests that are not the ones the selection needs, writing nothing', async () => {
+    const database = await onboard()
+    await expect(saveExerciseTypes(pickInput({ exerciseTests: [], exerciseResults: {} }), database)).rejects.toBeInstanceOf(
+      StaleSelectionError,
+    )
+    await expect(
+      saveExerciseTypes(pickInput({ picks: ['push_up'], exerciseTests: ['push_up'], exerciseResults: { push_up: 3 } }), database),
+    ).rejects.toBeInstanceOf(StaleSelectionError)
+    expect((await database.userExerciseTypes.get('selection'))?.picks ?? []).toEqual([])
+    expect(await database.exerciseTestResults.count()).toBe(0)
+  })
+
+  it('refuses only bar picks without the bar (plan decision 5)', async () => {
+    const database = await onboard()
+    await expect(
+      saveExerciseTypes(pickInput({ types: ['pull'], picks: ['pull_up'], exerciseTests: [], exerciseResults: {} }), database),
+    ).rejects.toThrow('Not a valid selection')
   })
 })

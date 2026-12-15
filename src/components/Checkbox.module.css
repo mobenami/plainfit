@@ -20,3 +20,20 @@
   outline: var(--border-width) solid var(--color-text);
   outline-offset: var(--border-width);
 }
+
+.item {
+  display: flex;
+  flex-direction: column;
+}
+
+.hint {
+  padding-inline-start: calc(var(--space-3) * 2 + var(--checkbox-size));
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* A disabled row explains itself with its hint (pull-up bar exercises without the bar). */
+.disabled {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+}

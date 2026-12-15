@@ -2,7 +2,8 @@ import { redirect, type LoaderFunctionArgs } from 'react-router'
 import { getEndedSession, getHistory } from '../data/historyRepository'
 import { getSavedProgram } from '../data/onboardingRepository'
 import type { LevelChange } from '../domain/workout'
-import { testsFor } from '../domain/exerciseTypes'
+import { retestTests } from '../domain/exerciseTypes'
+import { catalog } from '../data/catalog'
 import { progressSeries, type ChainSeries } from '../domain/history'
 import { dayLabel } from '../domain/program'
 import { formatSummaryLines, type FormattedLine } from '../domain/workout'
@@ -42,7 +43,8 @@ export async function historyLoader(): Promise<HistoryData | Response> {
   return {
     series: progressSeries({ sessions, programSlug: saved.program.slug, catalog: shown, formats, now }),
     workouts: ended.map(({ session }) => ({ id: session.id, title: workoutTitle(session, now) })),
-    canRetest: testsFor(saved.exerciseTypes).length > 0,
+    // Choose individual exercises spec AC23: a picked placement exercise has a test too.
+    canRetest: retestTests({ types: saved.exerciseTypes, picks: saved.picks }, catalog).length > 0,
   }
 }
 

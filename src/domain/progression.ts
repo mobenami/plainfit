@@ -5,6 +5,7 @@
 
 import type { Catalog, Equipment, ProgramSlot } from '../data/catalog/types'
 import { availableTopLevel, shownExercise } from './equipment'
+import { isPickedPosition } from './exerciseTypes'
 import type { LevelChange, LoggedSet, Rating, SessionPlanEntry } from './workout'
 
 /** A slot's allowed target range. */
@@ -151,17 +152,104 @@ export interface PlanSlotInput {
   last: LastSlotSession | null
 }
 
+// --- Picked slots (specs/features/20261214-2113-choose-individual-exercises.md AC17-AC19) ---
+
+/** AC17: floor(65%) of the exercise's latest test, at least target_min, no cap; target_min without one. */
+export function pickedInitialTarget(range: TargetRange, testValue: number | null): number {
+  if (testValue === null) return range.targetMin
+  return Math.max(range.targetMin, percentOf(testValue, 65))
+}
+
+/**
+ * AC18: the next target of a picked slot. All sets at T: T+1 (Easy T+2, Hard
+ * T), with no cap. Missed by 1-2: T. Missed by 3+: T-2, at least target_min.
+ */
+export function pickedOutcome(
+  last: { target: number; results: number[]; rating: Rating | null },
+  range: TargetRange,
+): number {
+  if (last.results.length === 0) throw new Error('pickedOutcome needs at least one logged set')
+  const { target } = last
+  const worst = Math.min(...last.results)
+  if (worst >= target) {
+    const rating = last.rating ?? 'good'
+    if (rating === 'hard') return target
+    return target + (rating === 'easy' ? 2 : 1)
+  }
+  if (target - worst <= 2) return target
+  return Math.max(range.targetMin, target - 2)
+}
+
+/** AC14: floor(85%) of the target after a break, at least target_min, no cap. */
+export function applyPickedBreak(target: number, range: TargetRange): number {
+  return Math.max(range.targetMin, percentOf(target, 85))
+}
+
+/** A picked slot's most recent session: its sets, or a "Too hard / pain" skip (AC19). */
+export interface LastPickedSession {
+  target: number
+  results: number[]
+  rating: Rating | null
+  /** The slot was skipped with "Too hard / pain"; its sets don't count (AC19). */
+  skipped: boolean
+}
+
+export interface PickedPrescription {
+  target: number
+  baseSets: number
+  /** AC19: skipped at target_min last time, so this session has one set fewer. */
+  lighter: boolean
+}
+
+/**
+ * AC17-AC19: target and set count of a picked slot. The set count is always
+ * the slot's. After a skip the target is target_min; a skip at target_min
+ * also makes this one session lighter (plan decision 6).
+ */
+export function prescribePickedSlot(input: {
+  slot: ProgramSlot
+  testValue: number | null
+  last: LastPickedSession | null
+}): PickedPrescription {
+  const { slot, last } = input
+  if (!last) return { target: pickedInitialTarget(slot, input.testValue), baseSets: slot.sets, lighter: false }
+  if (last.skipped) return { target: slot.targetMin, baseSets: slot.sets, lighter: last.target <= slot.targetMin }
+  return { target: pickedOutcome(last, slot), baseSets: slot.sets, lighter: false }
+}
+
+/** A picked slot's input to planSession. */
+export interface PickedSlotInput {
+  slot: ProgramSlot
+  picked: { exerciseSlug: string; testValue: number | null; last: LastPickedSession | null }
+}
+
+export type PlanInput = PlanSlotInput | PickedSlotInput
+
 /**
  * AC30-AC40: the plan of a new session, from each slot's inputs. The plan keeps
  * the slots' order, which is the workout order (an added slot comes before the
  * finisher whatever its position; exercise types plan, decision 3).
  */
 export function planSession(
-  slots: PlanSlotInput[],
+  slots: PlanInput[],
   options: { onBreak: boolean; deload: boolean; equipment: readonly Equipment[] },
   catalog: Catalog,
 ): SessionPlanEntry[] {
-  return slots.map(({ slot, level, placementValue, last }) => {
+  return slots.map((input) => {
+    if ('picked' in input) {
+      const { slot, picked } = input
+      const prescription = prescribePickedSlot({ slot, testValue: picked.testValue, last: picked.last })
+      const fewer = (options.deload ? 1 : 0) + (prescription.lighter ? 1 : 0)
+      return {
+        position: slot.position,
+        chain: slot.chain,
+        exerciseSlug: picked.exerciseSlug,
+        baseSets: prescription.baseSets,
+        sets: Math.max(1, prescription.baseSets - fewer),
+        target: options.onBreak ? applyPickedBreak(prescription.target, slot) : prescription.target,
+      }
+    }
+    const { slot, level, placementValue, last } = input
     const exercise = shownExercise(catalog, slot.chain, level, options.equipment)
     const top = availableTopLevel(catalog, slot.chain, options.equipment)
     const prescription = prescribeSlot({
@@ -208,6 +296,8 @@ export function endOfSessionChanges(input: SessionEndInput, catalog: Catalog): S
   const changes: LevelChange[] = []
   // Plan order is workout order (exercise types plan, decision 3).
   for (const entry of input.plan) {
+    // A picked slot never changes a level and has no cards (choose individual exercises spec AC16, AC20).
+    if (isPickedPosition(entry.position)) continue
     if (input.skipped.includes(entry.position)) continue
     if (input.recorded.some((c) => c.kind === 'too-hard' && c.position === entry.position)) continue
     const slotSets = input.sets.filter(

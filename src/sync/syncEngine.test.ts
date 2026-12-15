@@ -461,7 +461,7 @@ describe('exercise types selection sync (exercise types spec AC29)', () => {
     )
     await a.engine.syncAfterSignIn(USER)
     expect(server.rows(USER, 'userExerciseTypes')).toEqual([
-      expect.objectContaining({ row: { types: ['pull'], equipment: [], equipmentChangedAt: null } }),
+      expect.objectContaining({ row: { types: ['pull'], equipment: [], equipmentChangedAt: null, picks: [] } }),
     ])
     const b = device(server)
     await b.engine.syncAfterSignIn(USER)

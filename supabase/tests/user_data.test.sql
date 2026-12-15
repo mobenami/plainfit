@@ -3,7 +3,7 @@
 -- delete_my_account removes exactly the caller's data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(106);
+select plan(123);
 
 -- Two users and a row of each kind for user B.
 insert into auth.users (id, email, aud, role) values
@@ -26,12 +26,14 @@ insert into user_exercise_types (user_id, types, modified_at)
 values ('bbbbbbbb-0000-0000-0000-000000000002', '{push,pull}', now());
 insert into user_languages (user_id, language, modified_at)
 values ('bbbbbbbb-0000-0000-0000-000000000002', 'en', now());
+insert into exercise_test_results (id, user_id, exercise_slug, result, taken_at, modified_at)
+values ('b0000000-0000-0000-0000-000000000004', 'bbbbbbbb-0000-0000-0000-000000000002', 'superman', 12, now(), now());
 
 select ok(
   (select bool_and(relrowsecurity) from pg_class
    where relnamespace = 'public'::regnamespace
      and relname in ('placement_results','user_programs','user_chain_levels','workout_sessions','sets',
-                     'user_exercise_types','user_languages')),
+                     'user_exercise_types','user_languages','exercise_test_results')),
   'RLS enabled on all user tables');
 
 -- Act as user A.
@@ -194,6 +196,46 @@ select is((select equipment from user_exercise_types), array['pull_up_bar'],
 select throws_ok($$ update user_exercise_types set equipment = '{rings}', modified_at = now() + interval '6 s' $$,
   '23514', null, 'unknown equipment is rejected');
 
+-- Picks (choose individual exercises spec AC7, AC25): on the same own row,
+-- catalog exercises only, kept by a client that writes only the types.
+select isnt_empty($$ update user_exercise_types set picks = '{knee_push_up,superman}',
+                     modified_at = now() + interval '7 s' returning user_id $$,
+  'A saves own picks');
+select is((select picks from user_exercise_types), array['knee_push_up', 'superman'],
+  'A reads own picks, and only own');
+select throws_ok($$ update user_exercise_types set picks = '{flying_kick}', modified_at = now() + interval '8 s' $$,
+  '23503', null, 'an unknown pick is rejected');
+select isnt_empty($$ update user_exercise_types set types = '{push,pull}', modified_at = now() + interval '9 s' returning user_id $$,
+  'an old client updates only the types');
+select is((select picks from user_exercise_types), array['knee_push_up', 'superman'],
+  'picks survive an update that leaves them out');
+
+-- Exercise test results (choose individual exercises spec AC8, AC25): own rows
+-- only, a catalog exercise, a result from 0 to 999.
+select lives_ok($$ insert into exercise_test_results (id, exercise_slug, result, taken_at, modified_at)
+                   values ('a0000000-0000-0000-0000-000000000010', 'knee_push_up', 20, now(), now()) $$,
+  'A inserts own exercise_test_results');
+select is((select count(*)::int from exercise_test_results), 1, 'A reads only own exercise_test_results');
+select is_empty($$ select id from exercise_test_results where id = 'b0000000-0000-0000-0000-000000000004' $$,
+  'A cannot read B exercise_test_results');
+select is_empty($$ update exercise_test_results set result = 0, modified_at = now() + interval '1 h'
+                   where id = 'b0000000-0000-0000-0000-000000000004' returning id $$,
+  'A cannot update B exercise_test_results');
+select throws_ok($$ delete from exercise_test_results where id = 'b0000000-0000-0000-0000-000000000004' returning id $$,
+  '42501', null, 'A cannot delete B exercise_test_results');
+select throws_ok($$ insert into exercise_test_results (id, user_id, exercise_slug, result, taken_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'superman', 3, now(), now()) $$,
+  '42501', null, 'A cannot write exercise_test_results as B');
+select throws_ok($$ insert into exercise_test_results (id, exercise_slug, result, taken_at, modified_at)
+                    values (gen_random_uuid(), 'superman', 1000, now(), now()) $$,
+  '23514', null, 'an exercise test result above 999 is rejected');
+select throws_ok($$ insert into exercise_test_results (id, exercise_slug, result, taken_at, modified_at)
+                    values (gen_random_uuid(), 'flying_kick', 3, now(), now()) $$,
+  '23503', null, 'an exercise test of an unknown exercise is rejected');
+select lives_ok($$ insert into exercise_test_results (id, modified_at, deleted)
+                   values (gen_random_uuid(), now(), true) $$,
+  'an exercise test tombstone without fields is accepted');
+
 -- The language choice (Hebrew language support spec AC22, AC25): one row per
 -- user, own rows only, 'en' or 'he' only, the later change wins.
 select lives_ok($$ insert into user_languages (language, modified_at) values ('he', now()) $$,
@@ -252,6 +294,11 @@ select throws_ok($$ insert into user_languages (user_id, language, modified_at)
                     values ('bbbbbbbb-0000-0000-0000-000000000002', 'he', now()) $$,
   '42501', null, 'anon cannot insert user_languages');
 select throws_ok($$ update user_languages set language = 'he' $$, '42501', null, 'anon cannot update user_languages');
+select throws_ok($$ select * from exercise_test_results $$, '42501', null, 'anon cannot read exercise_test_results');
+select throws_ok($$ insert into exercise_test_results (id, user_id, exercise_slug, result, taken_at, modified_at)
+                    values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 'superman', 3, now(), now()) $$,
+  '42501', null, 'anon cannot insert exercise_test_results');
+select throws_ok($$ update exercise_test_results set result = 0 $$, '42501', null, 'anon cannot update exercise_test_results');
 select throws_ok($$ insert into placement_results (id, user_id, push_ups_max, squats_60s, plank_sec, taken_at, modified_at)
                     values (gen_random_uuid(), 'bbbbbbbb-0000-0000-0000-000000000002', 1, 1, 1, now(), now()) $$,
   '42501', null, 'anon cannot insert placement_results');
@@ -286,14 +333,16 @@ select is(
   + (select count(*)::int from user_chain_levels where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
   + (select count(*)::int from workout_sessions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
   + (select count(*)::int from user_exercise_types where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
-  + (select count(*)::int from user_languages where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  + (select count(*)::int from user_languages where user_id = 'aaaaaaaa-0000-0000-0000-000000000001')
+  + (select count(*)::int from exercise_test_results where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
   0, 'all of A''s rows are gone');
 select is(
   (select count(*)::int from placement_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
   + (select count(*)::int from sets where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
   + (select count(*)::int from user_exercise_types where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
-  + (select count(*)::int from user_languages where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
-  4, 'B''s rows are untouched');
+  + (select count(*)::int from user_languages where user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
+  + (select count(*)::int from exercise_test_results where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'),
+  5, 'B''s rows are untouched');
 
 select * from finish();
 rollback;
