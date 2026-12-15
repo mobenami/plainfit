@@ -53,7 +53,12 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const h1 = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name, exact: typeof name === 'string' })
 const spin = (page: Page, name: string | RegExp) => page.getByRole('spinbutton', { name })
-const checkbox = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
+const TYPE_GROUPS = ['Push', 'Shoulders', 'Squat', 'Hips', 'Calves', 'Pull', 'Plank', 'Front core', 'Side plank', 'Finishers']
+/** A type now has no checkbox of its own: its "Automatic" box in the type's group stands for it. */
+const checkbox = (page: Page, name: string) =>
+  TYPE_GROUPS.includes(name)
+    ? page.getByRole('group', { name, exact: true }).getByRole('checkbox', { name: 'Automatic', exact: true })
+    : page.getByRole('checkbox', { name, exact: true })
 const alertBox = (page: Page) => page.getByRole('alert')
 const prompt = (page: Page) => page.getByRole('heading', { level: 2, name: 'Time for a placement retest', exact: true })
 const dayItems = (page: Page, dayName: string) =>
@@ -62,9 +67,9 @@ const nextExercises = (page: Page) =>
   page.getByRole('list', { name: 'Next workout exercises' }).getByRole('listitem').allTextContents()
 
 const TYPES = ['Push', 'Shoulders', 'Squat', 'Hips', 'Calves', 'Pull', 'Plank', 'Front core', 'Side plank', 'Finishers']
-const ONBOARDING_LINE = 'Your workouts include only the types you pick. You can change this later.'
-const SETTINGS_LINE = 'Your workouts include only the types you pick. Changes apply from your next workout.'
-const SELECTION_ERROR = 'Choose at least one exercise type besides Finishers.'
+const ONBOARDING_LINE = 'Your workouts include only the exercises you pick. You can change this later.'
+const SETTINGS_LINE = 'Your workouts include only the exercises you pick. Changes apply from your next workout.'
+const SELECTION_ERROR = 'Choose at least one exercise besides Finishers.'
 const SAVE_ERROR = "Couldn't save your exercises on this device. Try again."
 const WORKOUT_A = 'Workout A: Push, legs and hips'
 const INTERMEDIATE_B = 'Workout B: Shoulders, legs and core'
@@ -149,20 +154,21 @@ async function goOffline(context: BrowserContext) {
 // ---------------------------------------------------------------------------
 
 test.describe('choosing exercise types in onboarding', () => {
-  test('AC1: the intro keeps "Start placement test" and links to the exercises screen with all ten types checked', async ({ page }) => {
+  test('AC1: the intro keeps "Start placement test" and links to the exercises screen with the ten types, nothing checked', async ({ page }) => {
     await start(page)
     await expect(link(page, 'Choose exercise types')).toBeVisible()
     await link(page, 'Choose exercise types').click()
     await expect(page).toHaveURL(/\/onboarding\/exercises$/)
     await expect(h1(page, 'Choose your exercises')).toBeVisible()
     await expect(page.getByText(ONBOARDING_LINE, { exact: true })).toBeVisible()
-    const boxes = page.getByRole('checkbox')
-    // The ten types, then "Pull-up bar" (pull-up bar spec, AC5).
-    await expect(boxes).toHaveCount(11)
+    // choose-individual-exercises AC1, AC2: one group per type, in type order, nothing checked.
+    const groups = page.getByRole('group')
+    await expect(groups).toHaveCount(TYPES.length)
     for (const [i, name] of TYPES.entries()) {
-      await expect(boxes.nth(i)).toHaveAccessibleName(name)
-      await expect(boxes.nth(i)).toBeChecked()
+      await expect(groups.nth(i)).toHaveAccessibleName(name)
+      await expect(checkbox(page, name)).not.toBeChecked()
     }
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0)
     // AC5: Back goes to the intro.
     await link(page, 'Back').click()
     await expect(page).toHaveURL(/\/onboarding$/)

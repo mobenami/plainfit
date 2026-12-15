@@ -436,7 +436,10 @@ test.describe('placement test step demos', () => {
     await page.clock.install({ time: new Date('2026-12-01T09:00:00Z') })
     await page.goto('/')
     await page.getByRole('link', { name: 'Choose exercise types' }).click()
-    await page.getByRole('checkbox', { name: 'Push' }).uncheck()
+    // The screen opens with nothing checked: choose Squat and Plank, leave Push out.
+    for (const type of ['Squat', 'Plank']) {
+      await page.getByRole('group', { name: type, exact: true }).getByRole('checkbox', { name: 'Automatic', exact: true }).check()
+    }
     await button(page, 'Next').click()
     await button(page, 'Start timer').click()
     await page.clock.runFor(60_000)
@@ -448,7 +451,7 @@ test.describe('placement test step demos', () => {
     await button(page, 'See my program').click()
     await button(page, 'Go to home').click()
     await page.getByRole('link', { name: 'Exercises' }).click()
-    await page.getByRole('checkbox', { name: 'Push' }).check()
+    await page.getByRole('group', { name: 'Push', exact: true }).getByRole('checkbox', { name: 'Automatic', exact: true }).check()
     await button(page, 'Next').click()
     await expect(h1(page, 'Push-ups')).toBeVisible()
     expect(new URL(page.url()).pathname).toBe('/exercises/push-ups')

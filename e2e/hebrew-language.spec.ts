@@ -442,7 +442,7 @@ test('AC9, AC10: the Exercises and Account screens in Hebrew', async ({ page }) 
   await settle(page)
   await link(page, 'תרגילים').click()
   await expect(h1(page, 'התרגילים שלך')).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'דחיקה' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'דחיקה', exact: true })).toBeVisible()
   await expectAllHebrew(page)
 
   await page.goto('/account')
